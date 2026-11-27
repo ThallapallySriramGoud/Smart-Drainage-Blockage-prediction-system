@@ -513,6 +513,18 @@ def _blockage_cause(region_id):
             "confidence": round(row.confidence, 2),
             "advice":     BLOCKAGE_ADVICE.get(row.material, BLOCKAGE_ADVICE["OTHER"]),
         }
+    # Fall back to the active incident's material when no recent sensor reading
+    inc = (Incident.query
+           .filter_by(region_id=region_id, sensor_state="ACTIVE")
+           .order_by(Incident.id.desc())
+           .first())
+    if (inc and inc.material
+            and inc.material not in ("Not identified", "UNKNOWN")):
+        return {
+            "material":   inc.material,
+            "confidence": round(inc.material_confidence, 2) if inc.material_confidence else None,
+            "advice":     BLOCKAGE_ADVICE.get(inc.material, BLOCKAGE_ADVICE["OTHER"]),
+        }
     return {
         "material":   "Not identified",
         "confidence": None,
