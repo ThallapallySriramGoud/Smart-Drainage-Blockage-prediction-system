@@ -423,6 +423,161 @@
     }
 
     /* =====================================================================
+       READINGS TAB — redesigned
+       ===================================================================== */
+
+    /* ── Live strip ── */
+    #rdg-strip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0 14px;
+      flex-wrap: wrap;
+    }
+    .rdg-live-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--normal);
+      animation: rdgPulse 2s ease-out infinite;
+      flex-shrink: 0;
+    }
+    @keyframes rdgPulse {
+      0%   { box-shadow: 0 0 0 0 rgba(22,163,74,.55); }
+      70%  { box-shadow: 0 0 0 7px rgba(22,163,74,0); }
+      100% { box-shadow: 0 0 0 0 rgba(22,163,74,0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .rdg-live-dot { animation: none; }
+    }
+    #rdg-age { font-size:.82rem; color:var(--text-muted); font-weight:500; }
+    #rdg-status-chip {
+      padding: 2px 10px; border-radius:999px;
+      font-size:.72rem; font-weight:700;
+    }
+    .rsc-normal   { background:rgba(22,163,74,.13);  color:var(--normal);   }
+    .rsc-warning  { background:rgba(217,119,6,.13);  color:var(--warning);  }
+    .rsc-blockage { background:rgba(225,29,72,.13);  color:var(--blockage); }
+    .rsc-critical { background:rgba(220,38,38,.13);  color:var(--critical); }
+
+    /* ── Shared tile accent line ── */
+    .rdg-tile { border-top: 3px solid var(--tile-accent, var(--water)); }
+
+    /* ── Sparkline ── */
+    .rdg-spark { width:100%; height:40px; overflow:visible; display:block; margin-top:6px; }
+
+    /* ── Flow status chip ── */
+    .rdg-flow-chip {
+      display:inline-block; padding:2px 9px; border-radius:999px;
+      font-size:.7rem; font-weight:700; margin-left:6px;
+    }
+    .rfc-normal   { background:rgba(22,163,74,.13);  color:var(--normal);  }
+    .rfc-low      { background:rgba(217,119,6,.13);  color:var(--warning); }
+    .rfc-verylow  { background:rgba(225,29,72,.13);  color:var(--blockage);}
+
+    /* ── Ring timer ── */
+    .rdg-ring-wrap { display:flex; align-items:center; justify-content:center; margin:6px 0; }
+    .rdg-ring-val  {
+      font-family:var(--font-head); font-size:1.6rem; font-weight:700;
+      transition: color .4s;
+    }
+    .rdg-ring-unit { font-size:.7rem; color:var(--text-muted); }
+    .rdg-ring-pulse circle { animation: none; }
+    @keyframes rdgRingPulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+    .rdg-ring-pulse circle { animation: rdgRingPulse 1.4s ease-in-out infinite; }
+    @media (prefers-reduced-motion:reduce) {
+      .rdg-ring-pulse circle { animation:none; }
+    }
+
+    /* ── Material confidence bar ── */
+    .rdg-conf-bar-wrap { display:flex; align-items:center; gap:7px; margin-top:6px; }
+    .rdg-conf-bar {
+      flex:1; height:5px; background:var(--border); border-radius:999px; overflow:hidden;
+    }
+    .rdg-conf-fill { height:100%; border-radius:999px; transition:width .4s; }
+
+    /* ── IR badge ── */
+    .rdg-ir-badge {
+      display:inline-block; padding:1px 7px; border-radius:999px;
+      font-size:.68rem; font-weight:700;
+      background:rgba(124,58,237,.12); color:#7c3aed;
+      margin-left:5px;
+    }
+    .rdg-time-ago { font-size:.72rem; color:var(--text-muted); margin-top:4px; }
+
+    /* ── Blockage cause redesign ── */
+    #card-cause-card {
+      border-radius:16px; padding:20px; transition: all .35s;
+      grid-column: 1 / -1;
+    }
+    #card-cause-card.rcc-clear {
+      background: rgba(22,163,74,.07);
+      border: 1.5px solid rgba(22,163,74,.25);
+    }
+    #card-cause-card.active.rcc-blocked {
+      background: linear-gradient(135deg,#f0604f 0%,#c9302a 100%);
+      border-color: #c9302a;
+      box-shadow: 0 8px 28px rgba(201,48,42,.28);
+    }
+    .rcc-clear #rcc-title,
+    .rcc-clear #rcc-sub   { color: var(--normal); }
+    .rcc-blocked #rcc-title { color:#fff; font-family:var(--font-head); font-size:1.4rem; }
+    .rcc-blocked #rcc-sub   { color:rgba(255,255,255,.8); font-size:.85rem; }
+    .rcc-blocked #rcc-advice-box {
+      background:rgba(255,255,255,.18); border-radius:10px; padding:10px 14px;
+      color:rgba(255,255,255,.9); font-size:.85rem; margin-top:12px; line-height:1.5;
+    }
+    .rcc-clear #rcc-advice-box {
+      background:rgba(22,163,74,.08); border-radius:10px; padding:10px 14px;
+      color:var(--text-muted); font-size:.85rem; margin-top:12px; line-height:1.5;
+    }
+    #rcc-view-plan {
+      display:none; margin-top:14px;
+      padding:8px 18px; border-radius:8px;
+      background:rgba(255,255,255,.22); border:1.5px solid rgba(255,255,255,.4);
+      color:#fff; font-family:var(--font-body); font-size:.85rem; font-weight:600;
+      cursor:pointer; transition:background .15s;
+    }
+    #rcc-view-plan:hover { background:rgba(255,255,255,.32); }
+    .rcc-blocked #rcc-view-plan { display:inline-block; }
+    .rcc-icon-tile {
+      width:40px; height:40px; border-radius:10px; display:flex;
+      align-items:center; justify-content:center; margin-bottom:12px; flex-shrink:0;
+    }
+    .rcc-clear   .rcc-icon-tile { background:rgba(22,163,74,.12); }
+    .rcc-blocked .rcc-icon-tile { background:rgba(255,255,255,.2); }
+
+    /* ── Depth bars ── */
+    #rdg-depth-strip {
+      display:flex; gap:0; align-items:flex-end;
+      background:var(--card); border:1.5px solid var(--border);
+      border-radius:16px; box-shadow:var(--shadow-sm);
+      padding:16px 20px 12px; margin-top:0;
+    }
+    .rdg-bar-col { flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; }
+    .rdg-bar-wrap {
+      position:relative; width:40px; height:120px;
+      background:rgba(37,99,235,.06); border-radius:6px; overflow:hidden;
+    }
+    .rdg-bar-fill {
+      position:absolute; bottom:0; width:100%; border-radius:6px;
+      background:linear-gradient(180deg,#60a5fa 0%,#2563eb 100%);
+      transition: height .6s cubic-bezier(.25,.46,.45,.94);
+    }
+    .rdg-bar-overflow {
+      position:absolute; width:100%; height:1.5px; background:#dc2626; opacity:.6;
+    }
+    .rdg-bar-label { font-size:.82rem; color:var(--text-muted); font-weight:600; }
+    .rdg-bar-val { font-family:var(--font-head); font-size:.9rem; font-weight:700; color:var(--water); }
+    .rdg-bar-fill.overflow { background:linear-gradient(180deg,#f87171 0%,#dc2626 100%); }
+    .rdg-bar-sep { width:1px; background:var(--border); height:100px; align-self:center; margin:0 4px; }
+
+    /* ── value fade transition ── */
+    .rdg-fade { transition: opacity .25s, transform .25s; }
+    .rdg-fade.updating { opacity:0; transform:translateY(-4px); }
+    @media (prefers-reduced-motion:reduce) {
+      .rdg-fade { transition:none; }
+      .rdg-bar-fill { transition:none; }
+    }
+
+    /* =====================================================================
        METRIC TILES
        ===================================================================== */
     /* #cards is the outer two-column layout on laptop, one-column on phone */
@@ -1684,79 +1839,162 @@
 
     <!-- Metric tiles — negative margin pulls them into the hero -->
     <section role="tabpanel" id="tab-readings" aria-labelledby="tbtn-readings" hidden>
-    <div id="cards">
 
+      <!-- Live strip -->
+      <div id="rdg-strip">
+        <span class="rdg-live-dot"></span>
+        <span id="rdg-age">--</span>
+        <span id="rdg-status-chip" class="rsc-normal">NORMAL</span>
+      </div>
+
+    <div id="cards">
       <div id="cards-small">
 
-      <!-- Flow -->
-      <div class="card">
-        <div class="card-icon">
+      <!-- Flow rate tile -->
+      <div class="card rdg-tile" style="--tile-accent:#2563eb">
+        <div class="card-icon" style="background:#eff6ff;border:1.5px solid #bfdbfe">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2">
             <path d="M22 12H2M2 12l5-5M2 12l5 5"/>
             <path d="M22 6a4 4 0 0 1-4 4 4 4 0 0 1-4-4 4 4 0 0 1 4-4 4 4 0 0 1 4 4z" stroke-width="1.5"/>
           </svg>
         </div>
-        <span class="card-label">Flow rate</span>
-        <span class="card-value" id="card-flow">--</span>
-        <span class="card-unit">L / min</span>
+        <div style="display:flex;align-items:baseline;gap:4px">
+          <span class="card-value rdg-fade" id="card-flow">--</span>
+          <span class="card-unit" style="font-size:.9rem">L/min</span>
+          <span id="rdg-flow-chip" class="rdg-flow-chip rfc-normal"></span>
+        </div>
+        <svg id="rdg-spark-flow" class="rdg-spark" viewBox="0 0 120 40" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="sg-flow" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#2563eb" stop-opacity=".25"/>
+              <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <path id="rdg-spark-flow-area" fill="url(#sg-flow)"/>
+          <polyline id="rdg-spark-flow-line" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
       </div>
 
-      <!-- Temperature -->
-      <div class="card">
-        <div class="card-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2">
+      <!-- Temperature tile -->
+      <div class="card rdg-tile" style="--tile-accent:#f59e0b">
+        <div class="card-icon" style="background:#fffbeb;border:1.5px solid #fde68a">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.2">
             <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>
           </svg>
         </div>
-        <span class="card-label">Water temperature</span>
-        <span class="card-value" id="card-temp">--</span>
-        <span class="card-unit">&deg;C</span>
+        <div style="display:flex;align-items:baseline;gap:4px">
+          <span class="card-value rdg-fade" id="card-temp">--</span>
+          <span class="card-unit" style="font-size:.9rem">&deg;C</span>
+        </div>
+        <div id="rdg-temp-range" style="font-size:.72rem;color:var(--text-muted);margin-top:3px"> </div>
+        <svg id="rdg-spark-temp" class="rdg-spark" viewBox="0 0 120 40" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="sg-temp" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f59e0b" stop-opacity=".25"/>
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <path id="rdg-spark-temp-area" fill="url(#sg-temp)"/>
+          <polyline id="rdg-spark-temp-line" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
       </div>
 
-      <!-- Time to overflow -->
-      <div class="card">
-        <div class="card-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2">
-            <circle cx="12" cy="12" r="9"/>
-            <polyline points="12 7 12 12 15 15"/>
+      <!-- Time to overflow tile -->
+      <div class="card rdg-tile" style="--tile-accent:#8b5cf6">
+        <div class="card-icon" style="background:#f5f3ff;border:1.5px solid #ddd6fe">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2.2">
+            <circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/>
           </svg>
         </div>
         <span class="card-label">Time to overflow</span>
-        <span class="card-value" id="card-eta">--</span>
-        <span class="card-unit">min</span>
+        <div class="rdg-ring-wrap">
+          <svg width="80" height="80" viewBox="0 0 80 80">
+            <circle cx="40" cy="40" r="32" fill="none" stroke="var(--border)" stroke-width="6"/>
+            <circle id="rdg-ring-arc" cx="40" cy="40" r="32" fill="none"
+                    stroke="#8b5cf6" stroke-width="6"
+                    stroke-linecap="round" stroke-dasharray="201 201"
+                    transform="rotate(-90 40 40)"/>
+            <text id="rdg-ring-num" x="40" y="37" text-anchor="middle"
+                  font-family="'Sora',sans-serif" font-size="16" font-weight="700"
+                  fill="currentColor">--</text>
+            <text x="40" y="51" text-anchor="middle"
+                  font-size="9" fill="#94a3b8" font-family="'Public Sans',sans-serif">min</text>
+          </svg>
+        </div>
+        <!-- hidden span preserved for JS that writes card-eta -->
+        <span id="card-eta" style="display:none">--</span>
       </div>
 
-      <!-- Detected material -->
-      <div class="card">
-        <div class="card-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2">
+      <!-- Detected material tile -->
+      <div class="card rdg-tile" style="--tile-accent:#64748b">
+        <div class="card-icon" style="background:#f8fafc;border:1.5px solid #e2e8f0">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.2">
             <circle cx="12" cy="12" r="3"/>
             <path d="M12 1v3M12 20v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M1 12h3M20 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/>
           </svg>
         </div>
         <span class="card-label">Detected material</span>
-        <span class="card-value" id="card-material">--</span>
-        <span class="card-unit" id="card-material-detail">no data</span>
+        <div style="margin-top:4px">
+          <span id="rdg-mat-chip" style="display:inline-block;padding:3px 12px;border-radius:999px;font-size:.85rem;font-weight:700;background:var(--border);color:var(--text-muted)">--</span>
+          <span id="rdg-ir-badge" class="rdg-ir-badge" style="display:none">IR</span>
+        </div>
+        <div class="rdg-conf-bar-wrap" style="margin-top:8px">
+          <div class="rdg-conf-bar"><div id="rdg-conf-fill" class="rdg-conf-fill" style="width:0%;background:#64748b"></div></div>
+          <span id="rdg-conf-pct" style="font-size:.72rem;color:var(--text-muted);min-width:30px;text-align:right">--</span>
+        </div>
+        <div id="rdg-mat-ago" class="rdg-time-ago"> </div>
+        <!-- hidden spans preserved for existing JS references -->
+        <span id="card-material" style="display:none"></span>
+        <span id="card-material-detail" style="display:none"></span>
       </div>
 
       </div><!-- /#cards-small -->
 
-      <!-- Blockage cause -->
-      <div class="card" id="card-cause-card">
-        <div class="card-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-            <line x1="12" y1="9" x2="12" y2="13"/>
-            <line x1="12" y1="17" x2="12.01" y2="17"/>
-          </svg>
+      <!-- Blockage cause — full-width redesigned card -->
+      <div id="card-cause-card" class="rcc-clear">
+        <div style="display:flex;align-items:flex-start;gap:14px">
+          <div class="rcc-icon-tile">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+              <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+          </div>
+          <div style="flex:1">
+            <div id="rcc-title" style="font-family:var(--font-head);font-size:1.1rem;font-weight:700">No active blockage</div>
+            <div id="rcc-sub" style="font-size:.85rem;margin-top:3px">Everything is flowing normally.</div>
+            <div id="rcc-advice-box"> </div>
+            <button id="rcc-view-plan" onclick="showTab('analysis')">View plan</button>
+          </div>
+          <!-- hidden spans preserved for existing JS -->
+          <span id="card-cause" style="display:none">--</span>
+          <span id="card-cause-detail" style="display:none">no active blockage</span>
+          <span id="card-cause-advice" style="display:none"></span>
         </div>
-        <span class="card-label">Blockage cause</span>
-        <span class="card-value" id="card-cause">--</span>
-        <span class="card-unit" id="card-cause-detail">no active blockage</span>
-        <span class="card-advice" id="card-cause-advice"></span>
       </div>
 
     </div><!-- /#cards -->
+
+    <!-- Depth bar strip -->
+    <div id="rdg-depth-strip">
+      <div class="rdg-bar-col">
+        <div class="rdg-bar-label">Point A</div>
+        <div class="rdg-bar-wrap"><div id="rdg-bar-a" class="rdg-bar-fill" style="height:0%"></div><div id="rdg-ovf-a" class="rdg-bar-overflow" style="bottom:80%"></div></div>
+        <div class="rdg-bar-val" id="rdg-val-a">-- cm</div>
+      </div>
+      <div class="rdg-bar-sep"></div>
+      <div class="rdg-bar-col">
+        <div class="rdg-bar-label">Point B</div>
+        <div class="rdg-bar-wrap"><div id="rdg-bar-b" class="rdg-bar-fill" style="height:0%"></div><div id="rdg-ovf-b" class="rdg-bar-overflow" style="bottom:80%"></div></div>
+        <div class="rdg-bar-val" id="rdg-val-b">-- cm</div>
+      </div>
+      <div class="rdg-bar-sep"></div>
+      <div class="rdg-bar-col">
+        <div class="rdg-bar-label">Point C</div>
+        <div class="rdg-bar-wrap"><div id="rdg-bar-c" class="rdg-bar-fill" style="height:0%"></div><div id="rdg-ovf-c" class="rdg-bar-overflow" style="bottom:80%"></div></div>
+        <div class="rdg-bar-val" id="rdg-val-c">-- cm</div>
+      </div>
+    </div>
+
     </section><!-- /#tab-readings -->
 
     <!-- Recommended action (incident playbook) — hidden when no active incident -->
@@ -2160,8 +2398,48 @@
       }
     }
 
+    /* ================================================================
+       READINGS TAB — rich update functions
+       ================================================================ */
+    var _rdgHistory = [];   /* latest readings stored here from updateCharts */
+
+    /* helper: fade an element then set textContent */
+    function _rdgSet(el, val) {
+      if (!el) return;
+      var pref = window.matchMedia("(prefers-reduced-motion:reduce)").matches;
+      if (!pref) {
+        el.classList.add("updating");
+        setTimeout(function() {
+          el.textContent = val;
+          el.classList.remove("updating");
+        }, 120);
+      } else {
+        el.textContent = val;
+      }
+    }
+
+    /* helper: build a sparkline polyline + area path from an array of values */
+    function _rdgSpark(lineEl, areaEl, vals, w, h) {
+      if (!lineEl || vals.length < 2) return;
+      var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+      var range = mx - mn || 1;
+      var pts = vals.map(function(v, i) {
+        var x = (i / (vals.length - 1)) * w;
+        var y = h - ((v - mn) / range) * (h * 0.85) - h * 0.075;
+        return [x, y];
+      });
+      var poly = pts.map(function(p){ return p[0]+","+p[1]; }).join(" ");
+      lineEl.setAttribute("points", poly);
+      if (areaEl) {
+        var last = pts[pts.length-1];
+        var area = "M"+pts[0][0]+","+pts[0][1]+" "+poly+" L"+last[0]+","+h+" L"+pts[0][0]+","+h+" Z";
+        areaEl.setAttribute("d", area);
+      }
+    }
+
     /* ---- Update number cards ---- */
     function updateCards(latest, analysis) {
+      /* hidden spans for backward compat */
       document.getElementById("card-flow").textContent = latest.flow.toFixed(1);
       document.getElementById("card-temp").textContent = latest.temp.toFixed(1);
       if (analysis.eta_min !== null && analysis.eta_min !== undefined) {
@@ -2169,54 +2447,183 @@
       } else {
         document.getElementById("card-eta").textContent = "--";
       }
+
+      /* ── Live strip ── */
+      var ageEl = document.getElementById("rdg-age");
+      if (ageEl) {
+        var age = Math.round(latest.ts ? (Date.now()/1000 - latest.ts) : 0);
+        ageEl.textContent = age < 60 ? "Updated " + age + "s ago" : "Updated " + Math.round(age/60) + " min ago";
+      }
+      var sc = document.getElementById("rdg-status-chip");
+      if (sc) {
+        var s = analysis.status || "NORMAL";
+        sc.textContent = s;
+        sc.className = "rsc-" + s.toLowerCase();
+      }
+
+      /* ── Flow tile ── */
+      var flowChip = document.getElementById("rdg-flow-chip");
+      if (flowChip) {
+        var fl = latest.flow;
+        if (fl >= 2.4)      { flowChip.textContent="Normal";   flowChip.className="rdg-flow-chip rfc-normal";  }
+        else if (fl >= 1.2) { flowChip.textContent="Low";      flowChip.className="rdg-flow-chip rfc-low";     }
+        else                { flowChip.textContent="Very low"; flowChip.className="rdg-flow-chip rfc-verylow"; }
+      }
+      /* sparklines from stored history */
+      if (_rdgHistory.length >= 2) {
+        var flowVals = _rdgHistory.slice(-30).map(function(r){return r.flow;});
+        _rdgSpark(
+          document.getElementById("rdg-spark-flow-line"),
+          document.getElementById("rdg-spark-flow-area"),
+          flowVals, 120, 40);
+        var tempVals = _rdgHistory.slice(-60).map(function(r){return r.temp;});
+        _rdgSpark(
+          document.getElementById("rdg-spark-temp-line"),
+          document.getElementById("rdg-spark-temp-area"),
+          tempVals, 120, 40);
+        /* temp min/max */
+        var trEl = document.getElementById("rdg-temp-range");
+        if (trEl && tempVals.length) {
+          var tmn = Math.min.apply(null,tempVals), tmx = Math.max.apply(null,tempVals);
+          trEl.textContent = "min " + tmn.toFixed(1) + " \u00b7 max " + tmx.toFixed(1);
+        }
+      }
+
+      /* ── Ring tile (time to overflow) ── */
+      var arc   = document.getElementById("rdg-ring-arc");
+      var rnum  = document.getElementById("rdg-ring-num");
+      var RING_CIRC = 2 * Math.PI * 32;  /* r=32 */
+      var MAX_MIN   = 30;
+      if (arc && rnum) {
+        var eta = analysis.eta_min;
+        if (eta !== null && eta !== undefined) {
+          var frac   = Math.min(eta / MAX_MIN, 1);
+          var dash   = frac * RING_CIRC;
+          arc.setAttribute("stroke-dasharray", dash + " " + RING_CIRC);
+          rnum.textContent = String(Math.round(eta));
+          var col = eta > 10 ? "var(--normal)" : eta > 5 ? "var(--warning)" : "var(--critical)";
+          arc.setAttribute("stroke", col);
+          rnum.setAttribute("fill", col);
+          if (eta <= 5) arc.parentNode.classList.add("rdg-ring-pulse");
+          else arc.parentNode.classList.remove("rdg-ring-pulse");
+        } else {
+          arc.setAttribute("stroke-dasharray", "0 " + RING_CIRC);
+          arc.setAttribute("stroke", "var(--border)");
+          rnum.textContent = "--";
+          rnum.setAttribute("fill", "var(--text-muted)");
+          arc.parentNode.classList.remove("rdg-ring-pulse");
+        }
+      }
+
+      /* ── Depth bars ── */
+      var cfg2 = window._latestConfig || {};
+      var CH   = cfg2.CHANNEL_CM   || 15;
+      var OVF  = cfg2.OVERFLOW_CM  || 12;
+      var ovfPct = (OVF / CH) * 100;
+      function _setBar(barId, ovfId, valId, depth) {
+        var bar = document.getElementById(barId);
+        var ovl = document.getElementById(ovfId);
+        var val = document.getElementById(valId);
+        if (!bar) return;
+        var pct = Math.max(0, Math.min(100, (depth / CH) * 100));
+        bar.style.height = pct + "%";
+        if (depth >= OVF) bar.classList.add("overflow");
+        else bar.classList.remove("overflow");
+        if (ovl) ovl.style.bottom = ovfPct + "%";
+        if (val) val.textContent = depth.toFixed(1) + " cm";
+      }
+      _setBar("rdg-bar-a","rdg-ovf-a","rdg-val-a", latest.depth_a);
+      _setBar("rdg-bar-b","rdg-ovf-b","rdg-val-b", latest.depth_b);
+      _setBar("rdg-bar-c","rdg-ovf-c","rdg-val-c", latest.depth_c);
     }
 
     /* ---- Update the detected-material card
            CHANGED: also sets data-m attribute for CSS colour keying ---- */
     function updateMaterial(material) {
+      /* hidden spans for backward compat */
       var card   = document.getElementById("card-material");
       var detail = document.getElementById("card-material-detail");
+      if (card)   { card.textContent = material ? material.material : "--"; }
       if (!material) {
-        card.textContent = "--";
-        card.removeAttribute("data-m");
-        detail.textContent = "no data";
+        if (card)   card.removeAttribute("data-m");
+        if (detail) detail.textContent = "no data";
+      } else {
+        if (card)   card.setAttribute("data-m", material.material);
+        var parts = [];
+        if (material.confidence !== undefined && material.confidence !== null)
+          parts.push(Math.round(material.confidence * 100) + "%");
+        if (material.ir_detected) parts.push("IR detected");
+        if (detail) detail.textContent = parts.length > 0 ? parts.join(" \u00b7 ") : "detected";
+      }
+
+      /* ── New rich material tile ── */
+      var chip   = document.getElementById("rdg-mat-chip");
+      var irBadge= document.getElementById("rdg-ir-badge");
+      var confFill=document.getElementById("rdg-conf-fill");
+      var confPct= document.getElementById("rdg-conf-pct");
+      var agoEl  = document.getElementById("rdg-mat-ago");
+      if (!chip) return;
+
+      if (!material) {
+        chip.textContent = "--";
+        chip.style.background = "var(--border)";
+        chip.style.color = "var(--text-muted)";
+        if (irBadge)  irBadge.style.display = "none";
+        if (confFill) confFill.style.width = "0%";
+        if (confPct)  confPct.textContent = "--";
+        if (agoEl)    agoEl.textContent = " ";
         return;
       }
-      card.textContent = material.material;
-      card.setAttribute("data-m", material.material);
-      var parts = [];
-      if (material.confidence !== undefined && material.confidence !== null) {
-        parts.push(Math.round(material.confidence * 100) + "%");
+
+      var m = material.material || "UNKNOWN";
+      chip.textContent = m;
+      var col = MAT_COLORS[m] || "#94a3b8";
+      chip.style.background = col + "22";
+      chip.style.color       = col;
+      chip.style.border      = "1.5px solid " + col + "55";
+      if (confFill) { confFill.style.width = (Math.round((material.confidence||0)*100)) + "%"; confFill.style.background = col; }
+      if (confPct)  confPct.textContent = material.confidence !== null ? Math.round(material.confidence*100)+"%" : "--";
+      if (irBadge)  irBadge.style.display = material.ir_detected ? "" : "none";
+      if (agoEl && material.ts) {
+        var secs = Math.round(Date.now()/1000 - material.ts);
+        agoEl.textContent = secs < 60 ? "Last seen " + secs + "s ago" : "Last seen " + Math.round(secs/60) + " min ago";
       }
-      if (material.ir_detected) {
-        parts.push("IR detected");
-      }
-      detail.textContent = parts.length > 0 ? parts.join(" \u00b7 ") : "detected";
     }
 
     /* ---- Update the blockage cause card
            CHANGED: classList only — no inline border style ---- */
     function updateBlockageCause(cause) {
+      /* hidden spans for backward compat */
       var cardVal    = document.getElementById("card-cause");
       var cardDetail = document.getElementById("card-cause-detail");
       var cardAdvice = document.getElementById("card-cause-advice");
       var cardWrap   = document.getElementById("card-cause-card");
+      if (cardVal)    cardVal.textContent    = cause ? cause.material : "--";
+      if (cardDetail) cardDetail.textContent = cause ? cause.material : "no active blockage";
+      if (cardAdvice) cardAdvice.textContent = cause ? cause.advice || "" : "";
 
-      if (!cause) {
-        cardVal.textContent    = "--";
-        cardDetail.textContent = "no active blockage";
-        cardAdvice.textContent = "";
-        cardWrap.classList.remove("active");
+      var title  = document.getElementById("rcc-title");
+      var sub    = document.getElementById("rcc-sub");
+      var advice = document.getElementById("rcc-advice-box");
+
+      if (!cardWrap) return;
+
+      if (!cause || cause.material === "Not identified") {
+        cardWrap.classList.remove("active","rcc-blocked");
+        cardWrap.classList.add("rcc-clear");
+        if (title)  title.textContent = "No active blockage";
+        if (sub)    sub.textContent   = "Everything is flowing normally.";
+        if (advice) advice.textContent = " ";
         return;
       }
 
-      cardVal.textContent = cause.material;
-      var pct = (cause.confidence !== null && cause.confidence !== undefined)
-                  ? " (" + Math.round(cause.confidence * 100) + "%)"
-                  : "";
-      cardDetail.textContent = cause.material + pct;
-      cardAdvice.textContent = cause.advice || "";
-      cardWrap.classList.add("active");
+      cardWrap.classList.remove("rcc-clear");
+      cardWrap.classList.add("active","rcc-blocked");
+      var pct = cause.confidence !== null && cause.confidence !== undefined
+                  ? " (" + Math.round(cause.confidence * 100) + "% confidence)" : "";
+      if (title)  title.textContent = cause.material + pct;
+      if (sub)    sub.textContent   = "Active blockage detected.";
+      if (advice) advice.textContent = cause.advice || "";
     }
 
     /* ---- Material detection counters ---- */
@@ -2368,6 +2775,8 @@
     function updateCharts(history, cfg) {
       if (!depthChart || !flowChart) return;
       var readings = history.readings || [];
+      _rdgHistory = readings;                 /* store for sparklines */
+      window._latestConfig = cfg;             /* store for depth bars */
       var labels   = readings.map(function(r) { return fmtTime(r.ts); });
 
       depthChart.data.labels = labels;
