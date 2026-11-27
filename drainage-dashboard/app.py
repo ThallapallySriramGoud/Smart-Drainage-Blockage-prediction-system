@@ -149,6 +149,9 @@ class User(db.Model):
     created_at          = db.Column(db.DateTime(timezone=True),
                                     default=lambda: datetime.now(timezone.utc))
     last_login_at       = db.Column(db.DateTime(timezone=True), nullable=True)
+    # Profile fields (added later; ensure_columns() handles existing databases)
+    full_name           = db.Column(db.String(80),  nullable=True)
+    phone               = db.Column(db.String(20),  nullable=True)
 
     region = db.relationship("Region", back_populates="users")
 
@@ -2181,6 +2184,7 @@ def index():
         user=user,
         region=region,
         csrf_token=_csrf_token(),
+        full_name=getattr(user, "full_name", None) or "",
     )
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2287,7 +2291,112 @@ def change_password():
 # Admin page
 # ─────────────────────────────────────────────────────────────────────────────
 
-def build_region_summaries(regions):
+import re as _re
+
+_PROFILE_NAME_RE  = _re.compile(r"^[A-Za-z\s.\'\-]{0,60}$")
+_PROFILE_PHONE_RE = _re.compile(r"^\+?[\d\s\-]{7,20}$")
+
+
+@app.route("/profile", methods=["GET", "POST"])
+@login_required
+def profile():
+    """View and update the current user's profile (name and phone only)."""
+    user   = _current_user()
+    error  = None
+    notice = session.pop("profile_notice", None)
+
+    if request.method == "POST":
+        if not _csrf_ok():
+            error = "Your session expired. Please try again."
+        else:
+            raw_name  = (request.form.get("full_name") or "").strip()
+            raw_phone = (request.form.get("phone") or "").strip()
+
+            # Validate name: empty is allowed; if not empty, 2-60 chars, letters/spaces/.-'
+            if raw_name and (len(raw_name) < 2 or not _PROFILE_NAME_RE.match(raw_name)):
+                error = ("Full name must be 2–60 characters and may contain only "
+                         "letters, spaces, . ' and -.")
+            # Validate phone: empty allowed; strip spaces and hyphens before check
+            elif raw_phone:
+                phone_stripped = raw_phone.replace(" ", "").replace("-", "")
+                if not _PROFILE_PHONE_RE.match(raw_phone) or len(phone_stripped.lstrip("+")) < 7:
+                    error = "Phone must be 7–15 digits (optionally starting with +)."
+
+            if not error:
+                user.full_name = raw_name or None
+                if raw_phone:
+                    user.phone = raw_phone.replace(" ", "").replace("-", "")
+                else:
+                    user.phone = None
+                db.session.commit()
+                session["profile_notice"] = "Profile updated."
+                return redirect(url_for("profile"))
+
+    # Build the me dict
+    def _epoch(dt):
+        if dt is None:
+            return None
+        if isinstance(dt, (int, float)):
+            return float(dt)
+        try:
+            return dt.timestamp()
+        except Exception:
+            return None
+
+    reg = user.region if hasattr(user, "region") else None
+    me = {
+        "login_id":    user.login_id,
+        "role":        user.role,
+        "full_name":   getattr(user, "full_name", None) or "",
+        "phone":       getattr(user, "phone", None) or "",
+        "email":       getattr(user, "email", None) or "",
+        "region_name": reg.name if reg else None,
+        "region_code": reg.code if reg else None,
+        "created_ts":  _epoch(getattr(user, "created_at", None)),
+        "last_login_ts": _epoch(getattr(user, "last_login_at", None)),
+    }
+
+    # Stats: 2 queries
+    action_rows = (IncidentAction.query
+                   .filter_by(user_id=user.id)
+                   .filter(IncidentAction.action_type.in_(["STATUS", "NOTE"]))
+                   .all())
+    actions_count   = len(action_rows)
+    incidents_count = len({a.incident_id for a in action_rows})
+    completed_count = sum(1 for a in action_rows if a.to_status == "COMPLETED")
+    last_ts         = max((a.created_at for a in action_rows), default=None)
+    stats = {
+        "actions":   actions_count,
+        "incidents": incidents_count,
+        "completed": completed_count,
+        "last_ts":   last_ts,
+    }
+
+    # Recent: last 8 actions, newest first
+    recent_rows = (IncidentAction.query
+                   .filter_by(user_id=user.id)
+                   .order_by(IncidentAction.created_at.desc())
+                   .limit(8)
+                   .all())
+    recent = []
+    for a in recent_rows:
+        # Try describe_action if available; otherwise fall back
+        inc_obj = db.session.get(Incident, a.incident_id) if a.incident_id else None
+        try:
+            text = describe_action(a, inc_obj) if inc_obj else (a.note or "")
+        except Exception:
+            text = a.note or ("Status changed to " + (a.to_status or ""))
+        recent.append({"incident_id": a.incident_id, "text": text, "ts": a.created_at})
+
+    return render_template(
+        "profile.html",
+        me=me,
+        stats=stats,
+        recent=recent,
+        csrf_token=_csrf_token(),
+        notice=notice,
+        error=error,
+    )
     """Return a list of dicts with a one-sentence status for each region."""
     _OPEN = {"DETECTED", "ACKNOWLEDGED", "IN_PROGRESS"}
     summaries = []
@@ -3492,6 +3601,11 @@ with app.app_context():
         ("completed_at",      "FLOAT"),
         ("work_started_by",   "VARCHAR(80)"),
     ]
+    # Additional nullable columns for the users table
+    _USER_NEW_COLS = [
+        ("full_name", "VARCHAR(80)"),
+        ("phone",     "VARCHAR(20)"),
+    ]
 
     def ensure_columns():
         try:
@@ -3508,9 +3622,23 @@ with app.app_context():
                             conn.commit()
                             app.logger.info("ensure_columns: added %s %s", col_name, col_type)
                         except Exception as col_exc:
-                            # "duplicate column" or concurrent worker — harmless
                             app.logger.warning(
                                 "ensure_columns: %s skipped (%s)",
+                                col_name, type(col_exc).__name__)
+                # Also add new user columns
+                user_existing = {c["name"] for c in inspector.get_columns(User.__tablename__)}
+                for col_name, col_type in _USER_NEW_COLS:
+                    if col_name not in user_existing:
+                        try:
+                            conn.execute(
+                                db.text("ALTER TABLE {} ADD COLUMN {} {}".format(
+                                    User.__tablename__, col_name, col_type))
+                            )
+                            conn.commit()
+                            app.logger.info("ensure_columns: added users.%s %s", col_name, col_type)
+                        except Exception as col_exc:
+                            app.logger.warning(
+                                "ensure_columns: users.%s skipped (%s)",
                                 col_name, type(col_exc).__name__)
         except Exception as exc:
             app.logger.warning("ensure_columns: inspection failed (%s)", type(exc).__name__)
@@ -3529,6 +3657,66 @@ with app.app_context():
             db.session.commit()
             print("INFO: Admin user '{}' created from environment.".format(
                 _admin_username))
+
+def build_region_summaries(regions):
+    """Return a list of dicts with a one-sentence status for each region."""
+    _OPEN = {"DETECTED", "ACKNOWLEDGED", "IN_PROGRESS"}
+    summaries = []
+    for region in regions:
+        # Newest incident that is open or sensor-active
+        inc = (Incident.query
+                .filter_by(region_id=region.id)
+                .filter(
+                    Incident.status.in_(_OPEN)
+                    | (Incident.sensor_state == "ACTIVE")
+                )
+                .order_by(Incident.detected_at.desc())
+                .first())
+        if inc is None:
+            summaries.append({"name": region.name, "level": "clear",
+                               "text": "In {}: all clear, no active problem.".format(region.name)})
+            continue
+
+        # Material phrasing
+        if inc.material == "Not identified" or not inc.material:
+            mat_phrase = "an unidentified"
+        else:
+            mat_phrase = "a " + inc.material
+
+        # Work part
+        if inc.work_started_by:
+            work_part = "Work started by {}.".format(inc.work_started_by)
+        else:
+            work_part = "Work has not started yet."
+
+        # Status words
+        _STATUS_WORDS = {
+            "DETECTED":        "detected, waiting for someone to acknowledge",
+            "ACKNOWLEDGED":    "acknowledged, work not started",
+            "IN_PROGRESS":     "work in progress",
+            "COMPLETED":       "work completed, waiting for sensors to confirm",
+            "COULD_NOT_CLEAR": "could not be cleared, needs help",
+            "FALSE_ALARM":     "marked as a false alarm",
+        }
+        status_words = _STATUS_WORDS.get(inc.status, inc.status)
+        if inc.status == "IN_PROGRESS" and inc.expected_done_at:
+            status_words += ", expected to finish around " + \
+                datetime.fromtimestamp(inc.expected_done_at).strftime("%H:%M")
+
+        text = "In {}: a {} blockage at {}. {} Status: {}.".format(
+            region.name, mat_phrase, inc.location, work_part, status_words)
+
+        # Level
+        if inc.severity == "CRITICAL" or inc.status == "COULD_NOT_CLEAR":
+            level = "urgent"
+        elif inc.status == "IN_PROGRESS":
+            level = "working"
+        else:
+            level = "waiting"
+
+        summaries.append({"name": region.name, "level": level, "text": text})
+    return summaries
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000)

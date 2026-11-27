@@ -1540,9 +1540,10 @@
                     aria-haspopup="true"
                     aria-expanded="false"
                     aria-label="Account menu"
-                    onclick="toggleAcctMenu(event)">{{ user.login_id[0] | upper if user else '?' }}</button>
+                    onclick="toggleAcctMenu(event)">{{ (full_name[0] if full_name else user.login_id[0]) | upper if user else '?' }}</button>
             <div id="acct-menu" role="menu" aria-label="Account options">
               <div class="acct-id">{{ user.login_id if user else '' }}</div>
+              <a class="acct-link" href="/profile" role="menuitem">My profile</a>
               <a class="acct-link" href="{{ url_for('change_password') }}" role="menuitem">Change password</a>
               <a class="acct-link" href="/incidents" role="menuitem">History</a>
               {% if user and user.role == 'admin' %}

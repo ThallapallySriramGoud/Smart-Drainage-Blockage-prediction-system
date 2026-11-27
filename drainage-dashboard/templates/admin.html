@@ -167,6 +167,7 @@
       <h1>Admin panel</h1>
       <div class="top-links">
         <span style="font-size:.85rem;color:var(--muted)">{{ user.login_id }}</span>
+        <a href="/profile">My profile</a>
         <a href="{{ url_for('change_password') }}">Change password</a>
         <a href="{{ url_for('logout') }}">Logout</a>
       </div>

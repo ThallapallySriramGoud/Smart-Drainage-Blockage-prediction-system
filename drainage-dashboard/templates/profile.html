@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My profile – Smart Drainage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f4f8fc; --card: #ffffff; --text: #0f2342; --muted: #5a6f8c;
+      --border: #dbe6f3; --primary: #2563eb; --primary-dark: #1d4ed8;
+      --error: #e11d48; --ok: #16a34a; --soft: #eef4ff;
+      --shadow: 0 10px 30px rgba(30,64,120,.10);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1220; --card: #131c2e; --text: #e6edf7; --muted: #93a4bd;
+        --border: #25324a; --soft: #182640;
+        --shadow: 0 10px 30px rgba(0,0,0,.35);
+      }
+    }
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Public Sans', system-ui, sans-serif; background: var(--bg);
+           color: var(--text); min-height: 100vh; line-height: 1.5; }
+    .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center;
+              justify-content: space-between; gap: 12px; padding: 12px 20px;
+              background: var(--card); border-bottom: 1px solid var(--border); }
+    .topbar h1 { font-family: 'Sora', system-ui, sans-serif; font-size: 1.05rem; }
+    .topbar a { font-size: .88rem; font-weight: 600; color: var(--primary); text-decoration: none; }
+    .topbar a:hover { text-decoration: underline; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 20px 16px 56px; }
+
+    .msg { border-radius: 10px; font-size: .88rem; padding: 10px 14px; margin-bottom: 16px; }
+    .msg.ok { background: rgba(22,163,74,.09); border: 1px solid rgba(22,163,74,.28); color: var(--ok); }
+    .msg.err { background: rgba(225,29,72,.08); border: 1px solid rgba(225,29,72,.25); color: var(--error); }
+
+    .card { background: var(--card); border: 1.5px solid var(--border); border-radius: 18px;
+            box-shadow: var(--shadow); padding: 22px; }
+    .card h2 { font-family: 'Sora', system-ui, sans-serif; font-size: 1rem; margin-bottom: 14px; }
+
+    .hero { padding: 0; overflow: hidden; margin-bottom: 18px; }
+    .banner { height: 96px; background: linear-gradient(135deg, #2563eb 0%, #60a5fa 100%); }
+    .hero-body { display: flex; align-items: flex-end; gap: 16px; padding: 0 22px 20px; margin-top: -40px; flex-wrap: wrap; }
+    .avatar { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center;
+              font-family: 'Sora', system-ui, sans-serif; font-size: 2.2rem; font-weight: 700; color: #fff;
+              border: 4px solid var(--card); box-shadow: var(--shadow); flex: none; }
+    .who { flex: 1; min-width: 200px; padding-top: 44px; }
+    .who h2 { font-family: 'Sora', system-ui, sans-serif; font-size: 1.35rem; margin: 0; }
+    .handle { font-size: .9rem; color: var(--muted); }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .chip { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: .75rem; font-weight: 600;
+            background: var(--soft); color: var(--primary); border: 1px solid var(--border); }
+    .chip.admin { background: rgba(37,99,235,.12); color: #1d4ed8; }
+    .chip.operator { background: rgba(22,163,74,.10); color: #15803d; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .wide { grid-column: 1 / -1; }
+
+    label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input[type="text"], input[type="tel"] {
+      width: 100%; padding: 10px 13px; border: 1.5px solid var(--border); border-radius: 10px;
+      background: var(--bg); color: var(--text); font: inherit; font-size: .95rem; outline: none;
+      margin-bottom: 14px; transition: border-color .2s; }
+    input:focus { border-color: var(--primary); }
+    .hint { font-size: .78rem; color: var(--muted); margin: -8px 0 14px; }
+    .btn { display: inline-block; padding: 10px 20px; background: var(--primary); color: #fff; font: inherit;
+           font-size: .92rem; font-weight: 600; border: none; border-radius: 10px; cursor: pointer;
+           text-decoration: none; transition: background .2s; }
+    .btn:hover { background: var(--primary-dark); }
+    .btn.ghost { background: transparent; color: var(--primary); border: 1.5px solid var(--primary); }
+    .btn.ghost:hover { background: rgba(37,99,235,.07); }
+
+    .rows { list-style: none; }
+    .rows li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0;
+               border-bottom: 1px solid var(--border); font-size: .9rem; }
+    .rows li:last-child { border-bottom: none; }
+    .rows .k { color: var(--muted); }
+    .rows .v { font-weight: 600; text-align: right; word-break: break-word; }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+    .stat { background: var(--soft); border: 1px solid var(--border); border-radius: 14px; padding: 14px; text-align: center; }
+    .stat b { display: block; font-family: 'Sora', system-ui, sans-serif; font-size: 1.7rem; color: var(--primary); line-height: 1.1; }
+    .stat span { font-size: .78rem; color: var(--muted); }
+
+    .feed { list-style: none; }
+    .feed li { position: relative; padding: 0 0 14px 22px; font-size: .88rem; }
+    .feed li::before { content: ""; position: absolute; left: 4px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
+    .feed li::after { content: ""; position: absolute; left: 8px; top: 18px; bottom: 0; width: 1.5px; background: var(--border); }
+    .feed li:last-child::after { display: none; }
+    .feed a { color: var(--primary); font-weight: 600; text-decoration: none; }
+    .feed .t { display: block; font-size: .75rem; color: var(--muted); }
+    .empty { font-size: .88rem; color: var(--muted); }
+
+    @media (max-width: 720px) {
+      .grid { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+      .who { padding-top: 8px; }
+      .hero-body { margin-top: -44px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="{% if me.role == 'admin' %}{{ url_for('admin') }}{% else %}{{ url_for('index') }}{% endif %}">&larr; Back</a>
+    <h1>My profile</h1>
+    <a href="{{ url_for('logout') }}">Logout</a>
+  </header>
+
+  <main class="wrap">
+    {% if notice %}<div class="msg ok">{{ notice }}</div>{% endif %}
+    {% if error %}<div class="msg err">{{ error }}</div>{% endif %}
+
+    {% set hues = [217, 262, 160, 25, 340, 190] %}
+    <section class="card hero">
+      <div class="banner"></div>
+      <div class="hero-body">
+        <div class="avatar" style="background: hsl({{ hues[(me.login_id|length) % 6] }}, 68%, 46%);">
+          {{ ((me.full_name or me.login_id)[:1])|upper }}
+        </div>
+        <div class="who">
+          <h2>{{ me.full_name or me.login_id }}</h2>
+          <div class="handle">@{{ me.login_id }}</div>
+          <div class="chips">
+            <span class="chip {{ me.role }}">{{ 'Administrator' if me.role == 'admin' else 'Operator' }}</span>
+            <span class="chip">{{ me.region_name or 'All regions' }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Personal details</h2>
+        <form method="post" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label for="full_name">Full name</label>
+          <input type="text" id="full_name" name="full_name" maxlength="60"
+                 value="{{ me.full_name }}" autocomplete="name" placeholder="Your full name">
+          <p class="hint">Letters, spaces and . ' - only (2 to 60 characters).</p>
+
+          <label for="phone">Phone number</label>
+          <input type="tel" id="phone" name="phone" maxlength="20"
+                 value="{{ me.phone }}" autocomplete="tel" placeholder="+91 98765 43210">
+          <p class="hint">Optional. 7 to 15 digits.</p>
+
+          <button type="submit" class="btn">Save changes</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Account</h2>
+        <ul class="rows">
+          <li><span class="k">Login ID</span><span class="v">{{ me.login_id }}</span></li>
+          <li><span class="k">Role</span><span class="v">{{ 'Administrator' if me.role == 'admin' else 'Operator' }}</span></li>
+          <li><span class="k">Region</span>
+              <span class="v">{% if me.region_name %}{{ me.region_name }}{% if me.region_code %} ({{ me.region_code }}){% endif %}{% else %}All regions{% endif %}</span></li>
+          {% if me.email %}<li><span class="k">Email</span><span class="v">{{ me.email }}</span></li>{% endif %}
+          <li><span class="k">Member since</span><span class="v" data-ts="{{ me.created_ts or '' }}">&ndash;</span></li>
+          <li><span class="k">Last sign-in</span><span class="v" data-ts="{{ me.last_login_ts or '' }}">&ndash;</span></li>
+        </ul>
+        <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
+          <a class="btn ghost" href="{{ url_for('change_password') }}">Change password</a>
+          {% if me.role == 'admin' %}<a class="btn ghost" href="{{ url_for('admin') }}">Admin panel</a>{% endif %}
+        </div>
+      </section>
+
+      <section class="card wide">
+        <h2>My activity</h2>
+        <div class="stats">
+          <div class="stat"><b>{{ stats.actions }}</b><span>Actions taken</span></div>
+          <div class="stat"><b>{{ stats.incidents }}</b><span>Incidents handled</span></div>
+          <div class="stat"><b>{{ stats.completed }}</b><span>Completed</span></div>
+        </div>
+        {% if recent %}
+        <ul class="feed">
+          {% for r in recent %}
+          <li>
+            {{ r.text }}
+            <span class="t"><a href="/incidents/{{ r.incident_id }}">Incident #{{ r.incident_id }}</a> &middot;
+              <span data-ts="{{ r.ts or '' }}"></span></span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="empty">No activity yet. When you acknowledge, work on or complete an incident, it will appear here.</p>
+        {% endif %}
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // Show epoch-second timestamps in the viewer's own time zone.
+    document.querySelectorAll('[data-ts]').forEach(function (el) {
+      var ts = parseFloat(el.getAttribute('data-ts'));
+      if (!isNaN(ts) && ts > 0) {
+        el.textContent = new Date(ts * 1000).toLocaleString([], {
+          day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+      }
+    });
+  </script>
+</body>
+</html>
