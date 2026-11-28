@@ -159,8 +159,21 @@
     @media (max-width: 600px) {
       .row { grid-template-columns: 1fr; }
     }
+    html, body { overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+.wrap { width: 100%; }
+.card { max-width: 100%; overflow: hidden; }
+.card table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.card th, .card td { white-space: nowrap; }
+.key-cell { white-space: normal; min-width: 180px; word-break: break-all; font-size: .72rem; }
+@media (max-width: 600px) {
+  body { padding: 20px 12px 48px; }
+  .card { padding: 18px; border-radius: 16px; }
+  th, td { padding: 8px 8px; font-size: .82rem; }
+  button { padding: 8px 14px; font-size: .82rem; }
+}
   </style>
 </head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <body>
   <div class="wrap">
     <div class="top-bar">
