@@ -226,6 +226,7 @@
             <th>Name</th>
             <th>Code</th>
             <th>Device key</th>
+            <th>Join code</th>
             <th>Dashboard</th>
           </tr>
         </thead>
@@ -235,6 +236,15 @@
             <td>{{ r.name }}</td>
             <td>{{ r.code }}</td>
             <td class="key-cell">{{ r.device_key }}</td>
+            <td class="key-cell">
+              {{ r.join_code or '—' }}
+              <form method="post" style="margin:4px 0 0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action"    value="regenerate_join_code">
+                <input type="hidden" name="region_id" value="{{ r.id }}">
+                <button type="submit" class="secondary" style="font-size:.75rem;padding:3px 8px">Regenerate</button>
+              </form>
+            </td>
             <td>
               <form method="post" style="margin:0">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

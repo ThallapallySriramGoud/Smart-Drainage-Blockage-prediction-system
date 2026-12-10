@@ -125,6 +125,7 @@ class Region(db.Model):
     name       = db.Column(db.String(120), nullable=False)
     code       = db.Column(db.String(40),  nullable=False, unique=True)
     device_key = db.Column(db.String(64),  nullable=False, unique=True)
+    join_code  = db.Column(db.String(12),  nullable=True)
 
     readings  = db.relationship("Reading",  back_populates="region",
                                 lazy="dynamic", cascade="all, delete-orphan")
@@ -2210,7 +2211,6 @@ def login():
         return redirect(url_for("index"))
 
     error         = None
-    selected_role = "operator"   # keeps the toggle on the right tab after failure
 
     if request.method == "POST":
         if not _csrf_ok():
@@ -2218,25 +2218,16 @@ def login():
         else:
             login_id = request.form.get("login_id", "").strip().lower()
             password = request.form.get("password", "")
-            role     = request.form.get("role", "operator")
-            # Sanitise: only the two known values are accepted
-            if role not in ("operator", "admin"):
-                role = "operator"
-            selected_role = role
 
             rate_key = _rate_key(request.remote_addr, login_id)
 
             if _is_blocked(rate_key):
-                error = "Too many failed attempts. Try again in 5 minutes."
+                error = "Too many attempts. Try again after 5 minutes."
             else:
                 user = User.query.filter(
                     func.lower(User.login_id) == login_id
                 ).first()
-                # Accept only when: user exists, password is correct,
-                # AND the user's actual role matches what was selected.
-                # Every other combination shows the same neutral message so
-                # callers cannot enumerate roles.
-                if user and user.check_password(password) and user.role == role:
+                if user and user.check_password(password):
                     _clear_failures(rate_key)
                     session.permanent = True
                     session["user_id"] = user.id
@@ -2244,7 +2235,7 @@ def login():
                     db.session.commit()
                     if user.role == "admin":
                         return redirect(url_for("admin"))
-                    # Operator: honour a safe relative "next" parameter
+                    # Honour a safe relative "next" parameter
                     next_url = request.args.get("next", "")
                     if next_url.startswith("/") and not next_url.startswith("//"):
                         return redirect(next_url)
@@ -2254,8 +2245,7 @@ def login():
                     error = "User not found or incorrect password"
 
     csrf = _csrf_token()
-    return render_template("login.html", error=error, csrf_token=csrf,
-                           selected_role=selected_role)
+    return render_template("login.html", error=error, csrf_token=csrf)
 
 
 @app.route("/logout")
@@ -2499,7 +2489,8 @@ def admin():
                     error = "A region with that code already exists."
                 else:
                     key = secrets.token_urlsafe(32)
-                    db.session.add(Region(name=name, code=code, device_key=key))
+                    db.session.add(Region(name=name, code=code, device_key=key,
+                                          join_code=_new_join_code()))
                     db.session.commit()
                     info = "Region created. Device key: {}".format(key)
 
@@ -2534,6 +2525,16 @@ def admin():
                     db.session.commit()
                     info = "Password reset for {}. Temporary password: {}".format(
                         target.login_id, tmp_pw)
+
+            elif action == "regenerate_join_code":
+                rid    = request.form.get("region_id", type=int)
+                region = db.session.get(Region, rid)
+                if not region:
+                    error = "Region not found."
+                else:
+                    region.join_code = _new_join_code()
+                    db.session.commit()
+                    info = "New join code created."
 
     regions = Region.query.order_by(Region.name).all()
     users   = User.query.order_by(User.login_id).all()
@@ -3599,6 +3600,15 @@ def api_chat_history():
 # Bootstrap: create tables and seed admin at import time
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _new_join_code():
+    """Return a unique 8-character uppercase join code for a Region."""
+    _ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    while True:
+        code = "".join(secrets.choice(_ALPHABET) for _ in range(8))
+        if not Region.query.filter_by(join_code=code).first():
+            return code
+
+
 with app.app_context():
     db.create_all()
 
@@ -3617,6 +3627,10 @@ with app.app_context():
     _USER_NEW_COLS = [
         ("full_name", "VARCHAR(80)"),
         ("phone",     "VARCHAR(20)"),
+    ]
+    # Additional nullable columns for the regions table
+    _REGION_NEW_COLS = [
+        ("join_code", "VARCHAR(12)"),
     ]
 
     def ensure_columns():
@@ -3652,10 +3666,31 @@ with app.app_context():
                             app.logger.warning(
                                 "ensure_columns: users.%s skipped (%s)",
                                 col_name, type(col_exc).__name__)
+                # Also add new region columns
+                region_existing = {c["name"] for c in inspector.get_columns(Region.__tablename__)}
+                for col_name, col_type in _REGION_NEW_COLS:
+                    if col_name not in region_existing:
+                        try:
+                            conn.execute(
+                                db.text("ALTER TABLE {} ADD COLUMN {} {}".format(
+                                    Region.__tablename__, col_name, col_type))
+                            )
+                            conn.commit()
+                            app.logger.info("ensure_columns: added regions.%s %s", col_name, col_type)
+                        except Exception as col_exc:
+                            app.logger.warning(
+                                "ensure_columns: regions.%s skipped (%s)",
+                                col_name, type(col_exc).__name__)
         except Exception as exc:
             app.logger.warning("ensure_columns: inspection failed (%s)", type(exc).__name__)
 
     ensure_columns()
+
+    # Give every Region without a join_code a fresh one
+    for _r in Region.query.all():
+        if not _r.join_code:
+            _r.join_code = _new_join_code()
+    db.session.commit()
 
     # Create admin if users table is empty and env vars are provided
     _admin_username = os.environ.get("ADMIN_USERNAME", "")

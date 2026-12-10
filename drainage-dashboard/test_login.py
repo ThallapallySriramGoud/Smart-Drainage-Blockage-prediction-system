@@ -79,14 +79,13 @@ def _get_csrf(client):
     return html[idx:end]
 
 
-def _login(client, login_id, password, role="operator", csrf=None):
+def _login(client, login_id, password, csrf=None):
     """POST to /login with the given credentials."""
     if csrf is None:
         csrf = _get_csrf(client)
     return client.post("/login", data={
         "login_id": login_id,
         "password": password,
-        "role": role,
         "csrf_token": csrf,
     }, follow_redirects=False)
 
@@ -108,7 +107,7 @@ def check(name, condition):
 def test_correct_login():
     """Operator logs in with correct credentials."""
     with app.test_client() as c:
-        rv = _login(c, "north-01", "correct-password", "operator")
+        rv = _login(c, "north-01", "correct-password")
         check("correct login -> redirect", rv.status_code in (302, 303))
         loc = rv.headers.get("Location", "")
         check("correct login -> redirects to /",
@@ -118,36 +117,27 @@ def test_correct_login():
 def test_case_insensitive_login():
     """Operator logs in with different capitalisation of login_id."""
     with app.test_client() as c:
-        rv = _login(c, "North-01", "correct-password", "operator")
+        rv = _login(c, "North-01", "correct-password")
         check("case-insensitive login -> redirect", rv.status_code in (302, 303))
 
     with app.test_client() as c:
-        rv = _login(c, "NORTH-01", "correct-password", "operator")
+        rv = _login(c, "NORTH-01", "correct-password")
         check("all-caps login -> redirect", rv.status_code in (302, 303))
 
 
 def test_wrong_password():
     """Wrong password shows the error."""
     with app.test_client() as c:
-        rv = _login(c, "north-01", "wrong-password", "operator")
+        rv = _login(c, "north-01", "wrong-password")
         check("wrong password -> 200 (re-render form)", rv.status_code == 200)
         check("wrong password -> error message",
-              b"User not found or incorrect password" in rv.data)
-
-
-def test_wrong_role_toggle():
-    """Operator with the 'Admin' toggle selected is rejected."""
-    with app.test_client() as c:
-        rv = _login(c, "north-01", "correct-password", "admin")
-        check("operator + admin toggle -> 200", rv.status_code == 200)
-        check("operator + admin toggle -> error message",
               b"User not found or incorrect password" in rv.data)
 
 
 def test_must_change_password_redirect():
     """must_change_password operator is redirected to /change-password."""
     with app.test_client() as c:
-        rv = _login(c, "change-me", "temp-password", "operator")
+        rv = _login(c, "change-me", "temp-password")
         check("must_change -> redirect", rv.status_code in (302, 303))
         # The redirect goes to / first, then login_required redirects to
         # /change-password.
@@ -168,14 +158,14 @@ def test_rate_limiting():
             _login(c, "north-01", "wrong-{}".format(i), "operator")
 
         # 6th attempt should be blocked
-        rv = _login(c, "north-01", "correct-password", "operator")
+        rv = _login(c, "north-01", "correct-password")
         check("6th attempt -> blocked (200)", rv.status_code == 200)
         check("6th attempt -> block message",
-              b"Too many failed attempts" in rv.data)
+              b"Too many attempts" in rv.data)
 
     # A different operator from the same test client should NOT be blocked
     with app.test_client() as c:
-        rv = _login(c, "market-01", "market-password", "operator")
+        rv = _login(c, "market-01", "market-password")
         check("different operator -> NOT blocked", rv.status_code in (302, 303))
 
 
@@ -185,8 +175,7 @@ def test_missing_csrf():
         rv = c.post("/login", data={
             "login_id": "north-01",
             "password": "correct-password",
-            "role": "operator",
-            "csrf_token": "bad-token",
+                        "csrf_token": "bad-token",
         })
         check("missing CSRF -> 200", rv.status_code == 200)
         check("missing CSRF -> error message",
@@ -197,7 +186,7 @@ def test_must_change_full_flow():
     """Full flow: login -> /change-password -> change password -> dashboard."""
     with app.test_client() as c:
         # Login
-        rv = _login(c, "change-me", "temp-password", "operator")
+        rv = _login(c, "change-me", "temp-password")
         assert rv.status_code in (302, 303)
         # Follow to /
         rv2 = c.get(rv.headers["Location"], follow_redirects=False)
@@ -248,8 +237,6 @@ if __name__ == "__main__":
     test_case_insensitive_login()
     print()
     test_wrong_password()
-    print()
-    test_wrong_role_toggle()
     print()
     test_must_change_password_redirect()
     print()
