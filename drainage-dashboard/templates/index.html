@@ -203,6 +203,22 @@
     }
 
     /* ---- Status banner inside hero ---- */
+  #status-banner.offline, #status-banner.waiting {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+  #status-banner.offline::before, #status-banner.waiting::before,
+  #status-banner.offline #status-title::before, #status-banner.waiting #status-title::before {
+    background: var(--text-muted);
+  }
+  #status-banner.offline #status-reasons li::before, #status-banner.waiting #status-reasons li::before {
+    color: var(--text-muted);
+  }
+  #status-banner.offline .banner-icon, #status-banner.waiting .banner-icon {
+    background: var(--bg);
+    border-color: var(--border);
+  }
+
     #status-banner {
       background: var(--card);
       border-radius: var(--r-panel);
@@ -503,6 +519,18 @@
     .rdg-time-ago { font-size:.72rem; color:var(--text-muted); margin-top:4px; }
 
     /* ── Blockage cause redesign ── */
+  #card-cause-card.rcc-waiting {
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+  }
+  #card-cause-card.rcc-waiting #rcc-title,
+  #card-cause-card.rcc-waiting #rcc-sub {
+    color: var(--text-muted);
+  }
+  #card-cause-card.rcc-waiting .rcc-icon-tile {
+    background: var(--border);
+  }
+
     #card-cause-card {
       border-radius:16px; padding:20px; transition: all .35s;
       grid-column: 1 / -1;
@@ -746,6 +774,18 @@
       color: var(--text);
       margin-bottom: 16px;
     }
+  .chart-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 16px;
+    color: var(--text-muted);
+    font-size: .9rem;
+    pointer-events: none;
+  }
     .chart-wrap {
       position: relative;
       height: 210px;
@@ -2186,6 +2226,14 @@
 
     /* ---- Banner icon SVG strings per state ---- */
     var BANNER_ICONS = {
+  waiting: {
+    stroke: "#8a97a3",
+    path: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>'
+  },
+  offline: {
+    stroke: "#8a97a3",
+    path: '<line x1="2" y1="2" x2="22" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.5a10 10 0 0 1 4-2.3"/><path d="M15 10.2a10 10 0 0 1 4 2.3"/><line x1="12" y1="20" x2="12.01" y2="20"/>'
+  },
       normal:   { stroke: "#16a34a", path: '<polyline points="20 6 9 17 4 12"/>' },
       warning:  { stroke: "#d97706", path: '<line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>' },
       blockage: { stroke: "#e11d48", path: '<circle cx="12" cy="12" r="9"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>' },
@@ -2255,6 +2303,25 @@
             "At the current rate of rise, water reaches the overflow level " +
             "in about " + analysis.eta_min + " min.";
       }
+    }
+
+    function setGreyBanner(kind, titleText, reasonText) {
+      var banner  = document.getElementById("status-banner");
+      var title   = document.getElementById("status-title");
+      var reasons = document.getElementById("status-reasons");
+      var eta     = document.getElementById("status-eta");
+      var iconBox = document.getElementById("banner-icon");
+      var ico = BANNER_ICONS[kind];
+
+      banner.className = kind;
+      title.textContent = titleText;
+      reasons.textContent = "";
+      var li = document.createElement("li");
+      li.textContent = reasonText;
+      reasons.appendChild(li);
+      eta.textContent = "";
+      iconBox.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" '
+        + 'stroke="' + ico.stroke + '" stroke-width="2.5">' + ico.path + '</svg>';
     }
 
     /* ---- Update the SVG channel drawing ---- */
@@ -2607,6 +2674,7 @@
       var advice = document.getElementById("rcc-advice-box");
 
       if (!cardWrap) return;
+    cardWrap.classList.remove("rcc-waiting");
 
       if (!cause || cause.material === "Not identified") {
         cardWrap.classList.remove("active","rcc-blocked");
@@ -3400,6 +3468,29 @@
     }
 
     /* ---- Show "no data" state ---- */
+  function setCauseCard(titleText, subText) {
+    var card = document.getElementById("card-cause-card");
+    if (!card) return;
+    card.classList.remove("active", "rcc-blocked", "rcc-clear");
+    card.classList.add("rcc-waiting");
+    document.getElementById("rcc-title").textContent = titleText;
+    document.getElementById("rcc-sub").textContent = subText;
+    document.getElementById("rcc-advice-box").textContent = " ";
+  }
+
+  function setChartEmpty(show) {
+    document.querySelectorAll(".chart-wrap").forEach(function (wrap) {
+      var empty = wrap.querySelector(".chart-empty");
+      if (!empty) {
+        empty = document.createElement("div");
+        empty.className = "chart-empty";
+        empty.textContent = "No readings yet. Charts appear when the sensors send data.";
+        wrap.appendChild(empty);
+      }
+      empty.style.display = show ? "flex" : "none";
+    });
+  }
+
     function showNoData() {
       var el = document.getElementById("connection-status");
       el.textContent = "Waiting for sensor data";
@@ -3413,6 +3504,11 @@
       document.getElementById("card-material-detail").textContent = "no data";
       updateBlockageCause(null);
       updateIncident(null);
+      setGreyBanner("waiting", "Waiting for sensor data", "No readings received yet. Start the device or the simulator.");
+      setCauseCard("Waiting for data", "The sensors have not sent anything yet.");
+      setChartEmpty(true);
+      var homeBadge = document.getElementById("badge-home");
+      if (homeBadge) homeBadge.classList.remove("show");
     }
 
     /* ---- Main refresh loop: poll all three endpoints ---- */
@@ -3443,6 +3539,7 @@
             showNoData();
             return;
           }
+        setChartEmpty(false);
 
           updateConnection(latest.age_s, config.OFFLINE_AFTER_S);
           updateBanner(latest.analysis, latest.material);
@@ -3490,6 +3587,20 @@
             if (show) { b.classList.add("show"); }
             else       { b.classList.remove("show"); }
           })();
+
+          if (latest.age_s > config.OFFLINE_AFTER_S) {
+            var ageText = latest.age_s < 60
+              ? Math.round(latest.age_s) + " seconds"
+              : Math.floor(latest.age_s / 60) + " min";
+            var lastTime = new Date(latest.latest.ts * 1000).toLocaleTimeString([], {hour12:false});
+            setGreyBanner("offline", "Device offline", "No data for " + ageText + ". Last reading at " + lastTime + ".");
+            setCauseCard("Device offline", "The last known status may be out of date.");
+            var homeBadge = document.getElementById("badge-home");
+            if (homeBadge) {
+              homeBadge.style.background = "var(--text-muted)";
+              homeBadge.classList.add("show");
+            }
+          }
         })
         .catch(function() {
           var el = document.getElementById("connection-status");
