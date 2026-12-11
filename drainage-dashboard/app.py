@@ -17,7 +17,10 @@ The blockage/analysis/material detection logic is UNCHANGED from the original.
 """
 
 import hmac
+import json
 import os
+import threading
+import urllib.request
 import secrets
 import sys
 import time
@@ -27,6 +30,8 @@ from functools import wraps
 
 from flask import (
     Flask,
+    Response,
+    g,
     jsonify,
     redirect,
     render_template,
@@ -126,6 +131,7 @@ class Region(db.Model):
     code       = db.Column(db.String(40),  nullable=False, unique=True)
     device_key = db.Column(db.String(64),  nullable=False, unique=True)
     join_code  = db.Column(db.String(12),  nullable=True)
+    offline_alerted = db.Column(db.Boolean, nullable=True)
 
     readings  = db.relationship("Reading",  back_populates="region",
                                 lazy="dynamic", cascade="all, delete-orphan")
@@ -983,6 +989,11 @@ def update_incident(region, analysis, reading):
             location=location,
             message="Incident #{} opened ({})".format(inc.id, location),
         ))
+        g.telegram_alert = {
+            "id": inc.id,
+            "text": f"BLOCKAGE ALERT: {region.name}\nWhere: {location}\n"
+                    f"Severity: {status}\nMaterial: {mat}",
+        }
 
         # SYSTEM action: incident opened
         log_action(
@@ -1276,6 +1287,10 @@ def api_data():
     })
 
     db.session.commit()
+    alert = getattr(g, "telegram_alert", None)
+    if alert:
+        _telegram_notify(alert["text"] + "\nOpen: " + request.host_url
+                         + "incidents/" + str(alert["id"]))
 
     # Include the active incident (if any) in the reply to the ESP32.
     active_inc = (Incident.query
@@ -3745,6 +3760,93 @@ def api_chat_history():
 # Bootstrap: create tables and seed admin at import time
 # ─────────────────────────────────────────────────────────────────────────────
 
+_OFFLINE_ALERT_AFTER_S = 120
+
+
+def check_offline_regions():
+    latest_readings = (
+        db.session.query(Region, db.func.max(Reading.ts))
+        .join(Reading, Reading.region_id == Region.id)
+        .group_by(Region.id)
+    )
+    for region, latest_ts in latest_readings:
+        age = time.time() - latest_ts
+        if age > _OFFLINE_ALERT_AFTER_S and not region.offline_alerted:
+            _telegram_notify("DEVICE OFFLINE: " + region.name + "\nNo data for "
+                             + str(int(age // 60)) + " min.")
+            region.offline_alerted = True
+        elif age <= _OFFLINE_ALERT_AFTER_S and region.offline_alerted:
+            _telegram_notify("DEVICE BACK ONLINE: " + region.name)
+            region.offline_alerted = False
+    db.session.commit()
+
+
+@app.route("/health")
+def health():
+    try:
+        db.session.execute(db.text("SELECT 1"))
+    except Exception:
+        return jsonify({"status": "error"}), 503
+    try:
+        check_offline_regions()
+    except Exception:
+        db.session.rollback()
+    return jsonify({"status": "ok"})
+
+
+@app.route("/admin/telegram")
+@admin_required
+def admin_telegram():
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    if not token:
+        return Response("Set TELEGRAM_BOT_TOKEN in Render first.", mimetype="text/plain")
+    if request.args.get("test") == "1":
+        sent = _telegram_send("Test message from Smart Drainage")
+        message = "Test message sent." if sent else "Failed. Check TELEGRAM_CHAT_ID."
+        return Response(message, mimetype="text/plain")
+
+    chats = {}
+    try:
+        url = "https://api.telegram.org/bot" + token + "/getUpdates"
+        with urllib.request.urlopen(url, timeout=8) as response:
+            updates = json.load(response)
+        for update in updates.get("result", []):
+            chat = update.get("message", {}).get("chat", {})
+            chat_id = chat.get("id")
+            if chat_id is not None:
+                chats[chat_id] = chat.get("first_name") or chat.get("title") or ""
+    except Exception:
+        return Response("Could not fetch chats from Telegram.", mimetype="text/plain")
+
+    lines = ["chat id: {} ({})".format(chat_id, name) for chat_id, name in chats.items()]
+    message = "\n".join(lines) or "No chats found. Send /start to your bot in Telegram, then reload this page."
+    return Response(message.replace(token, "[redacted]"), mimetype="text/plain")
+
+
+def _telegram_send(text):
+    try:
+        token = os.environ.get("TELEGRAM_BOT_TOKEN")
+        chat_id = os.environ.get("TELEGRAM_CHAT_ID")
+        if not token or not chat_id:
+            return False
+        payload = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+        req = urllib.request.Request(
+            "https://api.telegram.org/bot" + token + "/sendMessage",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as response:
+            return response.status == 200
+    except Exception as exc:
+        app.logger.warning(type(exc).__name__)
+        return False
+
+
+def _telegram_notify(text):
+    threading.Thread(target=_telegram_send, args=(text,), daemon=True).start()
+
+
 def _new_join_code():
     """Return a unique 8-character uppercase join code for a Region."""
     _ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -3778,6 +3880,7 @@ with app.app_context():
     # Additional nullable columns for the regions table
     _REGION_NEW_COLS = [
         ("join_code", "VARCHAR(12)"),
+        ("offline_alerted", "BOOLEAN"),
     ]
 
     def ensure_columns():
