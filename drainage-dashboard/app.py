@@ -864,6 +864,9 @@ def _incident_progress(inc):
         "overdue_minutes": overdue_minutes,
         "actual_minutes":  actual_minutes,
     }
+
+
+def _refresh_plan(inc):
     """Regenerate and store the playbook plan for an incident."""
     import json as _json
     plan_obj = get_plan(inc.material, inc.severity, inc.location)
