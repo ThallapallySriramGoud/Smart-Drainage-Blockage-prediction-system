@@ -153,6 +153,8 @@ class User(db.Model):
     # Profile fields (added later; ensure_columns() handles existing databases)
     full_name           = db.Column(db.String(80),  nullable=True)
     phone               = db.Column(db.String(20),  nullable=True)
+    email               = db.Column(db.String(255), nullable=True)
+    email_verified      = db.Column(db.Boolean, nullable=True)
 
     region = db.relationship("Region", back_populates="users")
 
@@ -2254,6 +2256,149 @@ def logout():
     return redirect(url_for("login"))
 
 
+def verify_firebase_token(token):
+    import google.auth.transport.requests as google_requests
+    import google.oauth2.id_token as google_id_token
+
+    claims = google_id_token.verify_firebase_token(
+        token, google_requests.Request(),
+        audience=os.environ.get("FIREBASE_PROJECT_ID", ""), clock_skew_in_seconds=10,
+    )
+    if claims is None:
+        raise ValueError("invalid token")
+    email = (claims.get("email") or "").strip().lower()
+    if not email.endswith("@gmail.com"):
+        raise ValueError("Gmail required")
+    if claims.get("email_verified") is not True:
+        raise ValueError("unverified email")
+    if claims.get("firebase", {}).get("sign_in_provider") != "google.com":
+        raise ValueError("Google sign-in required")
+    return {"email": email, "name": claims.get("name") or "", "uid": claims.get("sub")}
+
+
+@app.route("/signup")
+def signup():
+    if _current_user():
+        return redirect(url_for("index"))
+    firebase = {
+        "apiKey": os.environ.get("FIREBASE_API_KEY", ""),
+        "authDomain": os.environ.get("FIREBASE_AUTH_DOMAIN", ""),
+        "projectId": os.environ.get("FIREBASE_PROJECT_ID", ""),
+        "appId": os.environ.get("FIREBASE_APP_ID", ""),
+    }
+    return render_template(
+        "signup.html", firebase=firebase, firebase_ready=all(firebase.values()),
+        csrf_token=_csrf_token(), error=None,
+    )
+
+
+@app.route("/auth/firebase", methods=["POST"])
+def auth_firebase():
+    if not _csrf_ok():
+        return jsonify(ok=False, error=_CSRF_ERROR), 400
+    key = _rate_key(request.remote_addr, "firebase")
+    if _is_blocked(key):
+        return jsonify(ok=False, error="Too many attempts. Try again after 5 minutes."), 429
+    try:
+        identity = verify_firebase_token(request.form.get("id_token", ""))
+    except Exception:
+        _record_failure(key)
+        return jsonify(ok=False, error=(
+            "Only Gmail accounts (@gmail.com) can sign up, and Google sign-in "
+            "must be verified. Please try again."
+        )), 400
+
+    email = identity["email"]
+    if User.query.filter(func.lower(User.email) == email).first():
+        return jsonify(ok=False, error=(
+            "An account with this Google email already exists. Please sign in."
+        )), 409
+    session["signup_email"] = email
+    session["signup_name"] = identity.get("name") or ""
+    session["signup_at"] = time.time()
+    _clear_failures(key)
+    return jsonify(ok=True, redirect=url_for("signup_complete"))
+
+
+@app.route("/signup/complete", methods=["GET", "POST"])
+def signup_complete():
+    from sqlalchemy.exc import IntegrityError
+
+    if _current_user():
+        return redirect(url_for("index"))
+    email = session.get("signup_email")
+    signup_keys = ("signup_email", "signup_name", "signup_at")
+    if not email or time.time() - session.get("signup_at", 0) > 900:
+        for key in signup_keys:
+            session.pop(key, None)
+        return redirect(url_for("signup"))
+
+    error = None
+    full_name = login_id = join_code = ""
+    if request.method == "POST":
+        full_name = request.form.get("full_name", "").strip()
+        login_id = request.form.get("login_id", "").strip().lower()
+        join_code = request.form.get("join_code", "").strip().upper()
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+        join_key = _rate_key(request.remote_addr, "join")
+        username_query = User.query.filter(func.lower(User.login_id) == login_id)
+        email_query = User.query.filter(func.lower(User.email) == email)
+        duplicate_email = "An account with this Google email already exists. Please sign in."
+
+        if not _csrf_ok():
+            error = _CSRF_ERROR
+        elif _is_blocked(join_key):
+            error = "Too many attempts. Try again after 5 minutes."
+        elif not _re.fullmatch(r"[a-z0-9._-]{3,30}", login_id):
+            error = "Username must be 3 to 30 characters: small letters, numbers, dot, dash or underscore."
+        elif username_query.first():
+            error = "That username is taken."
+        elif len(password) < 8:
+            error = "Password must be at least 8 characters."
+        elif password != confirm_password:
+            error = "Passwords do not match."
+        elif full_name and not _PROFILE_NAME_RE.fullmatch(full_name):
+            error = "Name can only have letters, spaces, dots, dashes and apostrophes."
+        else:
+            region = Region.query.filter(func.upper(Region.join_code) == join_code).first()
+            if not join_code or not region:
+                _record_failure(join_key)
+                error = "Invalid join code."
+            elif email_query.first():
+                error = duplicate_email
+            else:
+                user = User(
+                    login_id=login_id, role="operator", region_id=region.id,
+                    must_change_password=False, email=email, email_verified=True,
+                    full_name=full_name or None, last_login_at=datetime.now(timezone.utc),
+                )
+                user.set_password(password)
+                db.session.add(user)
+                try:
+                    db.session.commit()
+                except IntegrityError:
+                    db.session.rollback()
+                    if username_query.first():
+                        error = "That username is taken."
+                    elif email_query.first():
+                        error = duplicate_email
+                    else:
+                        error = "Unable to create the account. Please try again."
+                else:
+                    _clear_failures(join_key)
+                    for key in signup_keys:
+                        session.pop(key, None)
+                    session.permanent = True
+                    session["user_id"] = user.id
+                    return redirect(url_for("index"))
+
+    return render_template(
+        "signup_complete.html", email=email, full_name=full_name or session.get("signup_name", ""),
+        login_id=login_id, join_code=join_code, error=error, csrf_token=_csrf_token(),
+    )
+
+
 @app.route("/change-password", methods=["GET", "POST"])
 @login_required
 def change_password():
@@ -3627,6 +3772,8 @@ with app.app_context():
     _USER_NEW_COLS = [
         ("full_name", "VARCHAR(80)"),
         ("phone",     "VARCHAR(20)"),
+        ("email", "VARCHAR(255)"),
+        ("email_verified", "BOOLEAN"),
     ]
     # Additional nullable columns for the regions table
     _REGION_NEW_COLS = [
@@ -3666,6 +3813,10 @@ with app.app_context():
                             app.logger.warning(
                                 "ensure_columns: users.%s skipped (%s)",
                                 col_name, type(col_exc).__name__)
+                conn.execute(db.text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email_lower ON users (lower(email))"
+                ))
+                conn.commit()
                 # Also add new region columns
                 region_existing = {c["name"] for c in inspector.get_columns(Region.__tablename__)}
                 for col_name, col_type in _REGION_NEW_COLS:

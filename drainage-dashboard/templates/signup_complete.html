@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finish sign-up – Smart Drainage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f4f8fc; --card: #ffffff; --text: #0f2342; --muted: #5a6f8c;
+      --border: #dbe6f3; --primary: #2563eb; --primary-dark: #1d4ed8;
+      --error: #e11d48; --shadow: 0 10px 30px rgba(30,64,120,.10);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1220; --card: #131c2e; --text: #e6edf7; --muted: #93a4bd;
+        --border: #25324a; --shadow: 0 10px 30px rgba(0,0,0,.35);
+      }
+    }
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Public Sans', system-ui, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh;
+      display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+    .card {
+      background: var(--card); border: 1.5px solid var(--border);
+      border-radius: 20px; box-shadow: var(--shadow);
+      padding: 40px 36px; width: 100%; max-width: 420px;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; }
+    .logo-icon {
+      width: 40px; height: 40px; background: #eff6ff; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      border: 1.5px solid #bfdbfe;
+    }
+    h1 { font-family: 'Sora', system-ui, sans-serif; font-size: 1.3rem; line-height: 1.2; }
+    h2 { font-family: 'Sora', system-ui, sans-serif; font-size: 1.5rem; margin-bottom: 6px; }
+    .subtitle { font-size: 0.88rem; color: var(--muted); margin-bottom: 24px; }
+    label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    input[type="text"], input[type="password"] {
+      width: 100%; padding: 10px 14px; border: 1.5px solid var(--border);
+      border-radius: 10px; background: var(--bg); color: var(--text);
+      font-family: 'Public Sans', system-ui, sans-serif; font-size: 0.95rem;
+      outline: none; transition: border-color .2s; margin-bottom: 16px;
+    }
+    input:focus { border-color: var(--primary); }
+    input[readonly] { opacity: .75; cursor: not-allowed; }
+    .hint { font-size: 0.78rem; color: var(--muted); margin: -10px 0 16px; }
+    .error-msg {
+      background: rgba(225,29,72,.08); border: 1px solid rgba(225,29,72,.25);
+      border-radius: 8px; color: var(--error); font-size: 0.85rem;
+      padding: 10px 14px; margin-bottom: 18px;
+    }
+    .btn {
+      width: 100%; padding: 11px; background: var(--primary); color: #fff;
+      font-family: 'Public Sans', system-ui, sans-serif; font-size: 0.95rem;
+      font-weight: 600; border: none; border-radius: 10px; cursor: pointer;
+      transition: background .2s;
+    }
+    .btn:hover { background: var(--primary-dark); }
+    .btn:disabled { opacity: .6; cursor: wait; }
+    .btn:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    .btn-google {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      background: var(--card); color: var(--text); border: 1.5px solid var(--border);
+    }
+    .btn-google:hover { background: var(--bg); }
+    .alt { margin-top: 20px; text-align: center; font-size: 0.85rem; color: var(--muted); }
+    .alt a { color: var(--primary); font-weight: 600; text-decoration: none; }
+    .alt a:hover { text-decoration: underline; }
+    .steps { font-size: 0.82rem; color: var(--muted); margin-bottom: 20px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">
+      <div class="logo-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2C12 2 5 10 5 15a7 7 0 0 0 14 0C19 10 12 2 12 2z" fill="#2563eb" opacity=".9"/>
+          <path d="M12 7c0 0-4 5.5-4 8a4 4 0 0 0 8 0c0-2.5-4-8-4-8z" fill="rgba(255,255,255,.35)"/>
+        </svg>
+      </div>
+      <h1>Smart Drainage</h1>
+    </div>
+
+    <h2>Finish sign-up</h2>
+    <p class="subtitle">Step 2 of 2: choose a username and password.</p>
+
+    {% if error %}<div class="error-msg" role="alert">{{ error }}</div>{% endif %}
+
+    <form method="post" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <label for="email">Google email</label>
+      <input type="text" id="email" value="{{ email }}" readonly>
+
+      <label for="full_name">Full name (optional)</label>
+      <input type="text" id="full_name" name="full_name" value="{{ full_name or '' }}"
+             maxlength="60" autocomplete="name">
+
+      <label for="login_id">Username</label>
+      <input type="text" id="login_id" name="login_id" value="{{ login_id or '' }}"
+             autocomplete="username" autocapitalize="none" autocorrect="off"
+             spellcheck="false" minlength="3" maxlength="30" required>
+      <p class="hint">3 to 30 characters: small letters, numbers, dot, dash or underscore.</p>
+
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password"
+             autocomplete="new-password" minlength="8" required>
+      <p class="hint">At least 8 characters.</p>
+
+      <label for="confirm_password">Confirm password</label>
+      <input type="password" id="confirm_password" name="confirm_password"
+             autocomplete="new-password" required>
+
+      <label for="join_code">Region join code</label>
+      <input type="text" id="join_code" name="join_code" value="{{ join_code or '' }}"
+             autocapitalize="characters" autocorrect="off" spellcheck="false"
+             maxlength="12" required>
+      <p class="hint">Ask your administrator for this code.</p>
+
+      <button type="submit" class="btn">Create account</button>
+    </form>
+
+    <p class="alt"><a href="{{ url_for('signup') }}">Start again</a> · <a href="{{ url_for('login') }}">Sign in</a></p>
+  </div>
+</body>
+</html>
