@@ -3764,6 +3764,15 @@ def api_chat_history():
 # ─────────────────────────────────────────────────────────────────────────────
 
 _OFFLINE_ALERT_AFTER_S = 120
+_OFFLINE_ALERT_MAX_AGE_S = 86400
+
+
+def _format_duration(seconds):
+    if seconds < 3600:
+        return str(int(seconds // 60)) + " min"
+    if seconds < 86400:
+        return str(int(seconds // 3600)) + " h " + str(int((seconds % 3600) // 60)) + " min"
+    return str(int(seconds // 86400)) + " days"
 
 
 def check_offline_regions():
@@ -3774,9 +3783,13 @@ def check_offline_regions():
     )
     for region, latest_ts in latest_readings:
         age = time.time() - latest_ts
+        if age > _OFFLINE_ALERT_MAX_AGE_S:
+            if not region.offline_alerted:
+                region.offline_alerted = True
+            continue
         if age > _OFFLINE_ALERT_AFTER_S and not region.offline_alerted:
             _telegram_notify("DEVICE OFFLINE: " + region.name + "\nNo data for "
-                             + str(int(age // 60)) + " min.")
+                             + _format_duration(age) + ".")
             region.offline_alerted = True
         elif age <= _OFFLINE_ALERT_AFTER_S and region.offline_alerted:
             _telegram_notify("DEVICE BACK ONLINE: " + region.name)
