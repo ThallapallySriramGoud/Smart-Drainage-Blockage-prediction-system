@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Incident #{{ incident.id }} report – {{ region.name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root { color-scheme: only light; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: white; color: black; }
+    body { font: 10pt/1.4 'Public Sans', 'Segoe UI', system-ui, sans-serif; }
+    .toolbar, main { max-width: 210mm; margin: 0 auto; }
+    .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; padding: 1rem; }
+    .toolbar a, .toolbar button { color: black; font: inherit; }
+    .toolbar button { padding: .5rem 1rem; border: 1px solid black; border-radius: .4rem; background: white; cursor: pointer; }
+    main { padding: 14mm 16mm; border: 1px solid #aaa; overflow-wrap: anywhere; }
+    header { padding-bottom: .8rem; border-bottom: 2px solid black; }
+    h1, h2, h3 { font-family: 'Sora', 'Segoe UI', system-ui, sans-serif; line-height: 1.25; break-after: avoid; }
+    h1 { margin: 0 0 .6rem; font-size: 18pt; }
+    h2 { margin: 1.1rem 0 .4rem; font-size: 13pt; }
+    h3 { margin: .65rem 0 .2rem; font-size: 10pt; }
+    p { margin: .3rem 0; }
+    .metadata { display: flex; flex-wrap: wrap; gap: .25rem 1.4rem; margin: 0; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { padding: .25rem .45rem; border-bottom: 1px solid #aaa; text-align: left; vertical-align: top; }
+    th { font-weight: 600; }
+    thead { display: table-header-group; }
+    thead th { border-bottom: 1px solid black; }
+    .summary th { width: 42%; }
+    .snapshot { font-size: 9pt; }
+    .snapshot th:first-child, .log th:first-child { width: 24%; }
+    .log th:nth-child(2) { width: 17%; }
+    .note { white-space: pre-wrap; overflow-wrap: anywhere; }
+    ul, ol { padding-left: 1.5rem; margin: .3rem 0 .6rem; }
+    li { margin: .15rem 0; }
+    tr, li { break-inside: avoid; page-break-inside: avoid; }
+    footer { margin-top: 1.2rem; padding-top: .6rem; border-top: 1px solid black; font-size: 9pt; }
+    @media screen and (max-width: 700px) {
+      main { border: 0; padding: 1rem; }
+      .snapshot th, .snapshot td, .log th, .log td { padding: .25rem; }
+    }
+    @page { size: A4; margin: 16mm; }
+    @media print {
+      .toolbar { display: none; }
+      main { max-width: none; margin: 0; border: 0; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  {% macro summary_row(label, value) -%}
+    <tr><th scope="row">{{ label }}</th><td>{{ value if value is defined and value is not none and value != '' else 'Not recorded' }}</td></tr>
+  {%- endmacro %}
+  <nav class="toolbar" aria-label="Report controls">
+    <button type="button" onclick="window.print()">Print or save as PDF</button>
+    <a href="{{ url_for('incident_detail', incident_id=incident.id) }}">Back to incident</a>
+  </nav>
+  <main>
+    <header>
+      <h1>Smart Drainage System: Incident Report</h1>
+      <p class="metadata">
+        <span>Region <strong>{{ region.name }}</strong></span>
+        <strong>Incident #{{ incident.id }}</strong>
+        <span>Generated {{ generated_at }}</span>
+      </p>
+    </header>
+
+    <section>
+      <h2>Summary</h2>
+      <table class="summary">
+        <tbody>
+          {{ summary_row('Location', incident.location) }}
+          {{ summary_row('Severity', incident.severity) }}
+          {{ summary_row('Confirmed by sensors', ('Yes' if incident.confirmed else 'No') if incident.confirmed is not none else none) }}
+          {{ summary_row('Identified material', incident.material) }}
+          {{ summary_row('Material confidence', ('%g%%'|format((incident.material_confidence * 100)|round(1))) if incident.material_confidence is not none else none) }}
+          {{ summary_row('Workflow status', incident.status|replace('_', ' ')|capitalize if incident.status else none) }}
+          {{ summary_row('Sensor state', incident.sensor_state|capitalize if incident.sensor_state else none) }}
+          {{ summary_row('Detected at (UTC)', incident.detected_at|utc_minute) }}
+          {{ summary_row('Cleared at (UTC)', incident.cleared_at|utc_minute) }}
+          {{ summary_row('Work started at (UTC)', incident.work_started_at|utc_minute) }}
+          {{ summary_row('Work started by', incident.work_started_by) }}
+          {{ summary_row('Completed at (UTC)', incident.completed_at|utc_minute) }}
+          {% set minutes = ((incident.completed_at - incident.detected_at) / 60)|round(1)
+                           if incident.completed_at is not none and incident.detected_at is not none else none %}
+          {{ summary_row('Detection to completion (minutes)', minutes) }}
+          {% if incident.peak_depth_b is not none %}
+            {{ summary_row('Peak depth at B (cm)', incident.peak_depth_b|round(2)) }}
+          {% endif %}
+          {% if incident.min_flow is not none %}
+            {{ summary_row('Minimum flow (L/min)', incident.min_flow|round(2)) }}
+          {% endif %}
+        </tbody>
+      </table>
+    </section>
+
+    {% if snapshot %}
+    <section>
+      <h2>Sensor snapshot</h2>
+      <table class="snapshot">
+        <thead>
+          <tr><th>Time (UTC)</th><th>Depth A (cm)</th><th>Depth B (cm)</th><th>Depth C (cm)</th><th>Flow (L/min)</th></tr>
+        </thead>
+        <tbody>
+          {% for row in snapshot %}
+          <tr>
+            <td>{{ row.ts|utc_minute }}</td>
+            {% for value in (row.depth_a, row.depth_b, row.depth_c, row.flow) %}
+              <td>{{ value|round(2) if value is number else 'Not recorded' }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    {% endif %}
+
+    <section>
+      <h2>Recommended action plan</h2>
+      {% if plan %}
+        {% if plan.title %}<h3>{{ plan.title }}</h3>{% endif %}
+        {% if plan.summary %}<p>{{ plan.summary }}</p>{% endif %}
+        {% if plan.steps %}
+          <h3>Steps</h3>
+          <ol>{% for step in plan.steps %}<li>{{ step }}</li>{% endfor %}</ol>
+        {% endif %}
+        {% if plan.tools %}
+          <h3>Tools</h3>
+          <ul>{% for tool in plan.tools %}<li>{{ tool }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if plan.safety %}
+          <h3>Safety notes</h3>
+          <ul>{% for note in plan.safety %}<li>{{ note }}</li>{% endfor %}</ul>
+        {% endif %}
+      {% else %}
+        <p>No plan stored.</p>
+      {% endif %}
+    </section>
+
+    <section>
+      <h2>Action log</h2>
+      <table class="log">
+        <thead><tr><th>Time (UTC)</th><th>Who</th><th>What happened</th><th>Note</th></tr></thead>
+        <tbody>
+          {% for a in actions %}
+          <tr>
+            <td>{{ a.created_at|utc_minute }}</td>
+            <td>{{ a.user_login or 'Not recorded' }}</td>
+            <td>{{ describe_action(a, incident) or 'Not recorded' }}</td>
+            <td class="note">{{ a.note or 'Not recorded' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4">No actions recorded.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <footer>Generated by the Smart Drainage Blockage Detection system. Detection uses sensor thresholds; the material is identified by an image model.</footer>
+  </main>
+</body>
+</html>

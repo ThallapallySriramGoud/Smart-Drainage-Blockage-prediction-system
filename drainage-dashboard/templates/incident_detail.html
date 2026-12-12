@@ -308,9 +308,12 @@
     .plan-footer strong { color:var(--text); }
 
     /* breadcrumb */
-    .breadcrumb { font-size:.82rem; color:var(--muted); margin-bottom:18px; }
-    .breadcrumb a { color:var(--water); text-decoration:none; }
-    .breadcrumb a:hover { text-decoration:underline; }
+    .breadcrumb {
+      display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;
+      font-size:.82rem; color:var(--muted); margin-bottom:18px;
+    }
+    .breadcrumb a:not(.btn) { color:var(--water); text-decoration:none; }
+    .breadcrumb a:not(.btn):hover { text-decoration:underline; }
   </style>
 </head>
 <body>
@@ -329,7 +332,9 @@
 
 <div class="wrap">
   <div class="breadcrumb">
-    <a href="/incidents">Incident history</a> › Incident #{{ incident.id }}
+    <span><a href="/incidents">Incident history</a> › Incident #{{ incident.id }}</span>
+    <a class="btn" href="{{ url_for('incident_report', incident_id=incident.id) }}"
+       target="_blank" rel="noopener">Print report</a>
   </div>
 
   {# ── Progress tracker ── #}

@@ -2196,6 +2196,57 @@ def incident_detail(incident_id):
     )
 
 
+@app.route("/incidents/<int:incident_id>/report")
+@login_required
+def incident_report(incident_id):
+    user, region_or_redirect = _incidents_region_or_redirect()
+    if user is None:
+        return region_or_redirect
+    region = region_or_redirect
+
+    inc, err = _get_incident_for_region(incident_id, region)
+    if err:
+        return err
+
+    actions = (IncidentAction.query
+               .filter_by(incident_id=inc.id)
+               .order_by(IncidentAction.created_at)
+               .all())
+
+    plan_obj = snapshot_obj = None
+    try:
+        plan_obj = json.loads(inc.plan) if inc.plan else None
+    except Exception:
+        pass
+    try:
+        snapshot_obj = json.loads(inc.snapshot) if inc.snapshot else None
+    except Exception:
+        pass
+
+    return render_template(
+        "incident_report.html",
+        user=user,
+        region=region,
+        incident=inc,
+        computed=_incident_computed(inc),
+        plan=plan_obj,
+        snapshot=snapshot_obj,
+        actions=actions,
+        describe_action=describe_action,
+        generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+    )
+
+
+@app.template_filter("utc_minute")
+def utc_minute(timestamp):
+    if not isinstance(timestamp, (int, float)):
+        return "Not recorded"
+    try:
+        return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%Y-%m-%d %H:%M")
+    except (OverflowError, OSError, ValueError):
+        return "Not recorded"
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # CSV export and dashboard page
 # ─────────────────────────────────────────────────────────────────────────────
