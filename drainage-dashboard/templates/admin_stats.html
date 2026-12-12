@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Statistics – Smart Drainage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f8fc; --card: #ffffff; --text: #0f2342; --muted: #5a6f8c;
+      --border: #dbe6f3; --primary: #2563eb; --shadow: 0 10px 30px rgba(30,64,120,.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1220; --card: #131c2e; --text: #e6edf7; --muted: #93a4bd;
+        --border: #25324a; --shadow: 0 10px 30px rgba(0,0,0,.35);
+      }
+    }
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Public Sans', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+    h1 { font-family: 'Sora', system-ui, sans-serif; font-size: 1.5rem; }
+    .back { color: var(--primary); font-weight: 600; text-decoration: none; font-size: .9rem; }
+    .back:hover { text-decoration: underline; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .card, .box { background: var(--card); border: 1.5px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
+    .card { padding: 16px 18px; }
+    .card .label { font-size: .78rem; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+    .card .value { font-family: 'Sora', system-ui, sans-serif; font-size: 1.7rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .box { padding: 18px; }
+    .box h2 { font-size: .95rem; margin-bottom: 12px; }
+    .chart-wrap { position: relative; height: 250px; }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-size: .78rem; font-weight: 600; }
+    .empty { text-align: center; color: var(--muted); padding: 40px 16px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Statistics</h1>
+    <a class="back" href="{{ url_for('admin') }}">&larr; Back to admin</a>
+  </header>
+
+  <section class="cards">
+    <div class="card"><div class="label">Regions</div><div class="value">{{ stats.totals.regions }}</div></div>
+    <div class="card"><div class="label">Incidents</div><div class="value">{{ stats.totals.incidents }}</div></div>
+    <div class="card"><div class="label">Open now</div><div class="value">{{ stats.totals.open }}</div></div>
+    <div class="card"><div class="label">Completed</div><div class="value">{{ stats.totals.completed }}</div></div>
+    <div class="card"><div class="label">Avg. time to complete</div>
+      <div class="value">{% if stats.totals.avg_minutes_to_complete is not none %}{{ stats.totals.avg_minutes_to_complete }} min{% else %}&ndash;{% endif %}</div></div>
+  </section>
+
+  {% if stats.totals.incidents == 0 %}
+    <div class="box empty">No incidents yet. Charts appear after the first blockage.</div>
+  {% else %}
+    <section class="grid">
+      <div class="box"><h2>Incidents per region</h2><div class="chart-wrap"><canvas id="c-region"></canvas></div></div>
+      <div class="box"><h2>Blockages by material</h2><div class="chart-wrap"><canvas id="c-material"></canvas></div></div>
+      <div class="box"><h2>Incidents per week (last 8 weeks)</h2><div class="chart-wrap"><canvas id="c-week"></canvas></div></div>
+    </section>
+
+    <section class="box">
+      <h2>Region summary</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Region</th><th>Incidents</th><th>Open</th></tr></thead>
+          <tbody>
+          {% for r in stats.by_region %}
+            <tr><td>{{ r.name }}</td><td>{{ r.incidents }}</td><td>{{ r.open }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+</div>
+
+{% if stats.totals.incidents > 0 %}
+<script>
+  var S = {{ stats|tojson }};
+  var css = getComputedStyle(document.documentElement);
+  var muted = css.getPropertyValue("--muted").trim();
+  var border = css.getPropertyValue("--border").trim();
+  var MAT = { PLASTIC:"#3B6FD4", SAND:"#C9A227", GRAVEL:"#8A6E57", ROCK:"#5F6B7A",
+              WOOD:"#A0643A", RUBBER:"#7A5CC7", OTHER:"#1F8EA6", UNKNOWN:"#A7B4C0" };
+  Chart.defaults.color = muted;
+  Chart.defaults.font.family = "'Public Sans', system-ui, sans-serif";
+
+  var axes = {
+    x: { grid: { display: false }, ticks: { color: muted } },
+    y: { beginAtZero: true, ticks: { precision: 0, color: muted }, grid: { color: border } }
+  };
+
+  new Chart(document.getElementById("c-region"), {
+    type: "bar",
+    data: { labels: S.by_region.map(function(r){ return r.name; }),
+            datasets: [{ label: "Incidents", data: S.by_region.map(function(r){ return r.incidents; }),
+                         backgroundColor: "#2563eb", borderRadius: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: axes }
+  });
+
+  new Chart(document.getElementById("c-material"), {
+    type: "doughnut",
+    data: { labels: S.by_material.map(function(m){ return m.material; }),
+            datasets: [{ data: S.by_material.map(function(m){ return m.count; }),
+                         backgroundColor: S.by_material.map(function(m){ return MAT[m.material] || "#A7B4C0"; }),
+                         borderWidth: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+  });
+
+  new Chart(document.getElementById("c-week"), {
+    type: "bar",
+    data: { labels: S.by_week.map(function(w){ return w.label; }),
+            datasets: [{ label: "Incidents", data: S.by_week.map(function(w){ return w.count; }),
+                         backgroundColor: "#2563eb", borderRadius: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: axes }
+  });
+</script>
+{% endif %}
+</body>
+</html>
