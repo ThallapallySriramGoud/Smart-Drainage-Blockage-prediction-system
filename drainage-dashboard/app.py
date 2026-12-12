@@ -26,7 +26,7 @@ import urllib.request
 import secrets
 import sys
 import time
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
@@ -135,6 +135,8 @@ class Region(db.Model):
     device_key = db.Column(db.String(64),  nullable=False, unique=True)
     join_code  = db.Column(db.String(12),  nullable=True)
     offline_alerted = db.Column(db.Boolean, nullable=True)
+    latitude   = db.Column(db.Float, nullable=True)
+    longitude  = db.Column(db.Float, nullable=True)
 
     readings  = db.relationship("Reading",  back_populates="region",
                                 lazy="dynamic", cascade="all, delete-orphan")
@@ -4006,6 +4008,8 @@ with app.app_context():
     _REGION_NEW_COLS = [
         ("join_code", "VARCHAR(12)"),
         ("offline_alerted", "BOOLEAN"),
+        ("latitude", "FLOAT"),
+        ("longitude", "FLOAT"),
     ]
 
     def ensure_columns():
@@ -4083,6 +4087,73 @@ with app.app_context():
             db.session.commit()
             print("INFO: Admin user '{}' created from environment.".format(
                 _admin_username))
+
+@app.route("/admin/map")
+@admin_required
+def admin_map():
+    region_rows = Region.query.order_by(Region.name, Region.id).all()
+    # Names can repeat. The summaries for each name follow the input order.
+    summaries = defaultdict(deque)
+    for summary in build_region_summaries(region_rows):
+        summaries[summary["name"]].append(summary["text"])
+
+    latest_ids = db.session.query(func.max(Reading.id)).group_by(Reading.region_id)
+    readings = (db.session.query(Reading.region_id, Reading.ts, Reading.status)
+                .filter(Reading.id.in_(latest_ids)).all())
+    latest = {reading.region_id: reading for reading in readings}
+    now = time.time()
+    regions = []
+    for region in region_rows:
+        reading = latest.get(region.id)
+        state = "nodata"
+        if reading is not None:
+            if round(now - reading.ts, 1) > CFG["OFFLINE_AFTER_S"]:
+                state = "offline"
+            elif reading.status.upper() in {"NORMAL", "WARNING", "BLOCKAGE", "CRITICAL"}:
+                state = reading.status.lower()
+        regions.append({
+            "id": region.id, "name": region.name,
+            "latitude": region.latitude, "longitude": region.longitude,
+            "state": state, "text": summaries[region.name].popleft(),
+        })
+    return render_template("admin_map.html", regions=regions,
+                           csrf_token=_csrf_token(), user=_current_user())
+
+
+@app.route("/admin/map/location", methods=["POST"])
+@admin_required
+def admin_map_location():
+    if not _csrf_ok():
+        return jsonify(ok=False, error=_CSRF_ERROR), 400
+
+    region_id = request.form.get("region_id", type=int)
+    if region_id is None:
+        return jsonify(ok=False, error="Region ID must be an integer."), 400
+    region = db.session.get(Region, region_id) if region_id.bit_length() <= 63 else None
+    if region is None:
+        return jsonify(ok=False, error="Region not found."), 404
+
+    if "latitude" not in request.form or "longitude" not in request.form:
+        return jsonify(ok=False, error="Provide both latitude and longitude."), 400
+    lat_text = request.form["latitude"].strip()
+    lon_text = request.form["longitude"].strip()
+    latitude = longitude = None
+    if lat_text or lon_text:
+        try:
+            latitude = float(lat_text)
+            longitude = float(lon_text)
+        except ValueError:
+            return jsonify(ok=False, error="Latitude and longitude must both be numbers."), 400
+        if not -90 <= latitude <= 90:
+            return jsonify(ok=False, error="Latitude must be between -90 and 90."), 400
+        if not -180 <= longitude <= 180:
+            return jsonify(ok=False, error="Longitude must be between -180 and 180."), 400
+
+    region.latitude = latitude
+    region.longitude = longitude
+    db.session.commit()
+    return jsonify(ok=True)
+
 
 def build_region_summaries(regions):
     """Return a list of dicts with a one-sentence status for each region."""

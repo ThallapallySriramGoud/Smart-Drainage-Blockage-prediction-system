@@ -42,7 +42,7 @@
       font-family: 'Sora', system-ui, sans-serif;
       font-size: 1.6rem;
     }
-    .top-links { display: flex; gap: 14px; align-items: center; }
+    .top-links { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
     .top-links a {
       font-size: 0.85rem;
       color: var(--muted);
@@ -182,6 +182,7 @@
         <span style="font-size:.85rem;color:var(--muted)">{{ user.login_id }}</span>
         <a href="/profile">My profile</a>
         <a href="{{ url_for('admin_stats') }}">Statistics</a>
+        <a href="{{ url_for('admin_map') }}">Map</a>
         <a href="{{ url_for('change_password') }}">Change password</a>
         <a href="{{ url_for('logout') }}">Logout</a>
       </div>

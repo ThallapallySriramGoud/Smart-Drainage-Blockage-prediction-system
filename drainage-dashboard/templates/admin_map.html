@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Region map – Smart Drainage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f8fc; --card: #ffffff; --text: #0f2342; --muted: #5a6f8c;
+      --border: #dbe6f3; --primary: #2563eb; --shadow: 0 10px 30px rgba(30,64,120,.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1220; --card: #131c2e; --text: #e6edf7; --muted: #93a4bd;
+        --border: #25324a; --shadow: 0 10px 30px rgba(0,0,0,.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Public Sans', system-ui, sans-serif; }
+    main { max-width: 1100px; margin: auto; padding: 24px 16px 48px; }
+    header, .legend, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+    header { justify-content: space-between; margin-bottom: 22px; }
+    h1, h2 { font-family: 'Sora', system-ui, sans-serif; margin: 0; }
+    h1 { font-size: 1.5rem; }
+    h2 { font-size: 1rem; margin-bottom: 14px; }
+    .back { color: var(--primary); font-weight: 600; font-size: .9rem; text-decoration: none; }
+    .back:hover { text-decoration: underline; }
+    .card { background: var(--card); border: 1.5px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
+    #map { height: 520px; width: 100%; border-radius: 15px 15px 0 0; }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--text); }
+    .leaflet-popup-content { font: .9rem/1.45 'Public Sans', system-ui, sans-serif; overflow-wrap: anywhere; }
+    .leaflet-popup-content p { margin: 4px 0 0; }
+    .legend { list-style: none; margin: 0; padding: 14px 18px; color: var(--muted); font-size: .85rem; }
+    .legend li { display: flex; align-items: center; gap: 6px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--swatch); }
+    #hint { margin: 0; padding: 0 18px 14px; }
+    form { margin-top: 18px; padding: 18px; }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+    label { display: grid; gap: 5px; min-width: 0; font-size: .85rem; font-weight: 600; }
+    select, input, button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    select, input { width: 100%; font-size: 1rem; }
+    .actions { margin-top: 14px; }
+    button { cursor: pointer; font-weight: 600; }
+    #save { background: var(--primary); color: white; border-color: var(--primary); }
+    button:disabled { opacity: .5; cursor: default; }
+    #error { margin: 12px 0 0; }
+    #error:empty { margin: 0; }
+    @media (max-width: 600px) {
+      #map { height: 420px; }
+      .fields { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+{% set states = {
+  'normal': {'label': 'Normal', 'color': '#1E9E6A'},
+  'warning': {'label': 'Warning', 'color': '#E09A1A'},
+  'blockage': {'label': 'Blockage', 'color': '#D63B4F'},
+  'critical': {'label': 'Critical', 'color': '#A61B2B'},
+  'offline': {'label': 'Offline', 'color': '#8A97A3'},
+  'nodata': {'label': 'No data', 'color': '#8A97A3'}
+} %}
+<main>
+  <header>
+    <h1>Region map</h1>
+    <a class="back" href="{{ url_for('admin') }}">&larr; Back to admin</a>
+  </header>
+  <section class="card" aria-label="Region locations">
+    <div id="map" role="region" aria-label="Interactive region map"></div>
+    <ul class="legend" aria-label="Region states">
+      {% for state in states.values() %}
+        <li><span class="dot" style="--swatch: {{ state.color }}"></span>{{ state.label }}</li>
+      {% endfor %}
+    </ul>
+    <p id="hint" hidden>Click the map to place each region.</p>
+  </section>
+
+  <form class="card" id="placement" method="post" action="{{ url_for('admin_map_location') }}">
+    <h2>Place a region</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <fieldset id="controls" aria-label="Region placement" {% if not regions %}disabled{% endif %}>
+      <div class="fields">
+        <label>Region
+          <select id="region" name="region_id">
+            {% for region in regions %}
+              <option value="{{ region.id }}">{{ region.name }}</option>
+            {% else %}
+              <option value="">No regions available</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Latitude<input id="latitude" name="latitude" readonly></label>
+        <label>Longitude<input id="longitude" name="longitude" readonly></label>
+      </div>
+      <div class="actions">
+        <button type="submit" id="save" disabled>Save</button>
+        <button type="submit" id="clear">Clear</button>
+      </div>
+    </fieldset>
+    <p id="error" role="alert"></p>
+  </form>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+  const regions = {{ regions|tojson }};
+  const states = {{ states|tojson }};
+  const map = L.map('map', { worldCopyJump: true });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'
+  }).addTo(map);
+
+  function hasLocation(region) {
+    return region.latitude !== null && region.longitude !== null;
+  }
+
+  const bounds = L.latLngBounds([]);
+  for (const region of regions.filter(hasLocation)) {
+    const point = [region.latitude, region.longitude];
+    const state = states[region.state];
+    const popup = document.createElement('div');
+    const name = document.createElement('strong');
+    const status = document.createElement('p');
+    const summary = document.createElement('p');
+    name.textContent = region.name;
+    status.textContent = state.label;
+    summary.textContent = region.text;
+    popup.append(name, status, summary);
+    L.circleMarker(point, {
+      radius: 11, color: '#fff', weight: 2, fillColor: state.color, fillOpacity: 1,
+      bubblingMouseEvents: false
+    }).addTo(map).bindPopup(popup);
+    bounds.extend(point);
+  }
+  if (bounds.isValid()) {
+    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 15 });
+  } else {
+    map.setView([20.6, 79], 5);
+    document.getElementById('hint').hidden = false;
+  }
+
+  const form = document.getElementById('placement');
+  const controls = document.getElementById('controls');
+  const regionSelect = document.getElementById('region');
+  const latitude = document.getElementById('latitude');
+  const longitude = document.getElementById('longitude');
+  const save = document.getElementById('save');
+  const clear = document.getElementById('clear');
+  const error = document.getElementById('error');
+  let preview;
+
+  function selectRegion() {
+    const region = regions.find(item => String(item.id) === regionSelect.value);
+    const placed = region && hasLocation(region);
+    latitude.value = placed ? region.latitude : '';
+    longitude.value = placed ? region.longitude : '';
+    save.disabled = !placed;
+    if (preview) preview.remove();
+    error.textContent = '';
+  }
+  regionSelect.addEventListener('change', selectRegion);
+  selectRegion();
+
+  map.on('click', event => {
+    if (controls.disabled) return;
+    const point = event.latlng.wrap();
+    latitude.value = point.lat.toFixed(5);
+    longitude.value = point.lng.toFixed(5);
+    if (preview) preview.remove();
+    preview = L.marker(point, { interactive: false, keyboard: false }).addTo(map);
+    save.disabled = false;
+    error.textContent = '';
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (controls.disabled) return;
+    const data = new FormData(form);
+    if (event.submitter === clear) {
+      data.set('latitude', '');
+      data.set('longitude', '');
+    }
+    controls.disabled = true;
+    error.textContent = '';
+    try {
+      const response = await fetch(form.action, { method: 'POST', body: data });
+      if (response.redirected) throw new Error('Refresh the page to sign in again.');
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Could not update the location.');
+      window.location.reload();
+    } catch (failure) {
+      error.textContent = failure.message;
+      controls.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
