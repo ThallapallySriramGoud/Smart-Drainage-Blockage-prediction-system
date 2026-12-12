@@ -4206,6 +4206,61 @@ def admin_map_location():
     return jsonify(ok=True)
 
 
+@app.after_request
+def prevent_page_storage(response):
+    if response.mimetype in {"text/html", "text/csv"}:
+        response.cache_control.no_store = True
+    return response
+
+
+@app.route("/manifest.webmanifest")
+def manifest():
+    return Response(json.dumps({
+        "name": "Smart Drainage System",
+        "short_name": "Drainage",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#f4f8fc",
+        "theme_color": "#2563eb",
+        "icons": [
+            {"src": url_for("static", filename="icons/icon-192.png"),
+             "sizes": "192x192", "type": "image/png"},
+            {"src": url_for("static", filename="icons/icon-512.png"),
+             "sizes": "512x512", "type": "image/png"},
+            {"src": url_for("static", filename="icons/icon-maskable-512.png"),
+             "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+    }), mimetype="application/manifest+json")
+
+
+@app.route("/sw.js")
+def service_worker():
+    script = """
+self.addEventListener("install", event => {
+    event.waitUntil(self.skipWaiting());
+});
+self.addEventListener("activate", event => {
+    event.waitUntil(self.clients.claim());
+});
+self.addEventListener("fetch", event => {
+    const request = event.request;
+    if (request.mode !== "navigate") return;
+    const url = new URL(request.url);
+    if (url.origin !== self.location.origin || url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
+
+    event.respondWith(fetch(request).catch(() => new Response(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline</title>
+        </head><body><main><p>You are offline. Please check your internet connection and try again.</p>
+        <button type="button" onclick="location.reload()">Reload</button></main></body></html>`,
+        {status: 503, headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}}
+    )));
+});
+"""
+    return Response(script, mimetype="application/javascript", headers={"Cache-Control": "no-cache"})
+
+
 def build_region_summaries(regions):
     """Return a list of dicts with a one-sentence status for each region."""
     _OPEN = {"DETECTED", "ACKNOWLEDGED", "IN_PROGRESS"}
