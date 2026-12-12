@@ -16,7 +16,9 @@ What changed in Phase 1
 The blockage/analysis/material detection logic is UNCHANGED from the original.
 """
 
+import csv
 import hmac
+import io
 import json
 import os
 import threading
@@ -24,8 +26,8 @@ import urllib.request
 import secrets
 import sys
 import time
-from collections import defaultdict
-from datetime import datetime, timezone
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 from flask import (
@@ -41,6 +43,7 @@ from flask import (
 )
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func, inspect as sa_inspect
+from werkzeug.http import quote_header_value
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -1975,6 +1978,9 @@ def api_incident_estimate(incident_id):
 # Incident history pages (Phase 3C)
 # ─────────────────────────────────────────────────────────────────────────────
 
+_CLOSED_INCIDENT_STATUSES = {"COMPLETED", "FALSE_ALARM", "COULD_NOT_CLEAR"}
+
+
 def _incidents_region_or_redirect():
     """
     Return (user, region) for the history pages.
@@ -1993,7 +1999,6 @@ def _build_incident_query(region, request_args):
     Apply the filter params from request_args to an Incident query for region.
     Returns (query, applied_filters_dict).
     """
-    _CLOSED = {"COMPLETED", "FALSE_ALARM", "COULD_NOT_CLEAR"}
     q = Incident.query.filter_by(region_id=region.id)
 
     filters = {}
@@ -2031,7 +2036,7 @@ def _build_incident_query(region, request_args):
     if request_args.get("needs_followup", "") == "1":
         q = q.filter(
             Incident.sensor_state == "CLEARED",
-            Incident.status.notin_(_CLOSED),
+            Incident.status.notin_(_CLOSED_INCIDENT_STATUSES),
         )
         filters["needs_followup"] = "1"
 
@@ -2040,9 +2045,8 @@ def _build_incident_query(region, request_args):
 
 def _incident_stats(rows):
     """Compute summary statistics over a list of Incident rows."""
-    _CLOSED = {"COMPLETED", "FALSE_ALARM", "COULD_NOT_CLEAR"}
     total     = len(rows)
-    open_c    = sum(1 for r in rows if r.status not in _CLOSED)
+    open_c    = sum(1 for r in rows if r.status not in _CLOSED_INCIDENT_STATUSES)
     completed = sum(1 for r in rows if r.status == "COMPLETED")
 
     inc_ids = [r.id for r in rows]
@@ -2191,8 +2195,55 @@ def incident_detail(incident_id):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Dashboard page
+# CSV export and dashboard page
 # ─────────────────────────────────────────────────────────────────────────────
+
+@app.route("/incidents/export.csv")
+@login_required
+def incident_export_csv():
+    user, region = _incidents_region_or_redirect()
+    if user is None:
+        return region
+
+    query, _ = _build_incident_query(region, request.args)
+    rows = query.order_by(Incident.id.desc()).all()
+
+    def utc_time(timestamp):
+        if timestamp is None:
+            return ""
+        return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+    def safe_text(value):
+        return "'" + value if value.startswith(("=", "+", "-", "@")) else value
+
+    output = io.StringIO(newline="")
+    output.write("\ufeff")
+    writer = csv.writer(output)
+    writer.writerow((
+        "id", "region", "location", "severity", "status", "sensor_state", "material",
+        "material_confidence", "detected_at", "cleared_at", "work_started_at",
+        "completed_at", "minutes_to_complete",
+    ))
+    for inc in rows:
+        minutes = None
+        if inc.completed_at is not None:
+            minutes = round((inc.completed_at - inc.detected_at) / 60, 1)
+        writer.writerow((
+            inc.id, safe_text(region.name), safe_text(inc.location), safe_text(inc.severity),
+            safe_text(inc.status), safe_text(inc.sensor_state), safe_text(inc.material),
+            inc.material_confidence, utc_time(inc.detected_at), utc_time(inc.cleared_at),
+            utc_time(inc.work_started_at), utc_time(inc.completed_at), minutes,
+        ))
+
+    today = datetime.now(timezone.utc).strftime("%Y%m%d")
+    filename = f"incidents_{region.code}_{today}.csv"
+    if filename.isascii() and filename.isprintable():
+        disposition = "attachment; filename=" + quote_header_value(filename, allow_token=False)
+    else:
+        disposition = "attachment; filename*=UTF-8''" + urllib.parse.quote(filename, safe="")
+    return Response(output.getvalue(), content_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": disposition})
+
 
 @app.route("/")
 @login_required
@@ -2619,6 +2670,64 @@ def profile():
 
         summaries.append({"name": region.name, "level": level, "text": text})
     return summaries
+
+
+@app.route("/admin/stats")
+@admin_required
+def admin_stats():
+    incidents = Incident.query.all()
+    regions = Region.query.all()
+    region_counts = Counter()
+    region_open_counts = Counter()
+    material_counts = Counter()
+    status_counts = Counter()
+    completion_minutes = []
+
+    today = datetime.now(timezone.utc).date()
+    monday = today - timedelta(days=today.weekday())
+    weeks = {monday - timedelta(weeks=offset): 0 for offset in range(7, -1, -1)}
+    for inc in incidents:
+        region_counts[inc.region_id] += 1
+        if inc.status not in _CLOSED_INCIDENT_STATUSES:
+            region_open_counts[inc.region_id] += 1
+        material_counts[inc.material] += 1
+        status_counts[inc.status] += 1
+        if inc.completed_at is not None:
+            completion_minutes.append((inc.completed_at - inc.detected_at) / 60)
+
+        detected = datetime.fromtimestamp(inc.detected_at, timezone.utc).date()
+        week = detected - timedelta(days=detected.weekday())
+        if week in weeks:
+            weeks[week] += 1
+
+    by_region = [
+        {"name": r.name, "incidents": region_counts[r.id], "open": region_open_counts[r.id]}
+        for r in regions
+    ]
+    stats = {
+        "totals": {
+            "regions": len(regions),
+            "incidents": len(incidents),
+            "open": sum(region_open_counts.values()),
+            "completed": status_counts["COMPLETED"],
+            "avg_minutes_to_complete": (
+                round(sum(completion_minutes) / len(completion_minutes), 1)
+                if completion_minutes else None
+            ),
+        },
+        "by_region": sorted(by_region, key=lambda row: row["incidents"], reverse=True),
+        "by_material": [
+            {"material": material, "count": count}
+            for material, count in material_counts.most_common()
+        ],
+        "by_week": [
+            {"label": week.strftime("%d %b"), "count": count} for week, count in weeks.items()
+        ],
+        "by_status": [
+            {"status": status, "count": count} for status, count in status_counts.most_common()
+        ],
+    }
+    return render_template("admin_stats.html", stats=stats, user=_current_user())
 
 
 @app.route("/admin", methods=["GET", "POST"])

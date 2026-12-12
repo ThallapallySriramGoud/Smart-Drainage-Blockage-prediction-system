@@ -290,6 +290,7 @@
         </label>
         <button type="submit" class="btn primary">Apply</button>
         <a href="/incidents" class="btn">Reset</a>
+        <a href="{{ url_for('incident_export_csv', **filters) }}" class="btn">Export CSV</a>
       </form>
     </div>
   </div>
