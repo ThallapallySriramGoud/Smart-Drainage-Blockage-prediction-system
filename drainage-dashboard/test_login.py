@@ -166,6 +166,26 @@ def test_must_change_password_redirect():
               "/change-password" in loc2 or "/change-password" in loc)
 
 
+def test_disabled_user_cannot_login():
+    with app.app_context():
+        user = User.query.filter_by(login_id="market-01").one()
+        user.disabled = True
+        db.session.commit()
+
+    try:
+        with app.test_client() as c:
+            rv = _login(c, "market-01", "market-password")
+            check("disabled login -> 200", rv.status_code == 200)
+            check("disabled login -> account disabled message", b"This account is disabled." in rv.data)
+            with c.session_transaction() as session:
+                check("disabled login -> no signed-in user", "user_id" not in session)
+    finally:
+        with app.app_context():
+            user = User.query.filter_by(login_id="market-01").one()
+            user.disabled = False
+            db.session.commit()
+
+
 def test_rate_limiting():
     """5 bad attempts then a block, and a different operator is NOT blocked."""
     _bad_attempts.clear()
@@ -368,6 +388,8 @@ if __name__ == "__main__":
     test_wrong_password()
     print()
     test_must_change_password_redirect()
+    print()
+    test_disabled_user_cannot_login()
     print()
     test_rate_limiting()
     print()

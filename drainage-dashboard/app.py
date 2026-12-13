@@ -158,6 +158,7 @@ class User(db.Model):
     region_id           = db.Column(db.Integer, db.ForeignKey("regions.id"),
                                     nullable=True)       # None for admin
     must_change_password = db.Column(db.Boolean, nullable=False, default=False)
+    disabled            = db.Column(db.Boolean, nullable=True)
     created_at          = db.Column(db.DateTime(timezone=True),
                                     default=lambda: datetime.now(timezone.utc))
     last_login_at       = db.Column(db.DateTime(timezone=True), nullable=True)
@@ -1143,7 +1144,11 @@ def _current_user():
     uid = session.get("user_id")
     if uid is None:
         return None
-    return db.session.get(User, uid)
+    user = db.session.get(User, uid)
+    if user is not None and user.disabled is True:
+        session.clear()
+        return None
+    return user
 
 
 def _region_for_session(user):
@@ -2353,17 +2358,20 @@ def login():
                 ).first()
                 if user and user.check_password(password):
                     _clear_failures(rate_key)
-                    session.permanent = True
-                    session["user_id"] = user.id
-                    user.last_login_at = datetime.now(timezone.utc)
-                    db.session.commit()
-                    if user.role == "admin":
-                        return redirect(url_for("admin"))
-                    # Honour a safe relative "next" parameter
-                    next_url = request.args.get("next", "")
-                    if next_url.startswith("/") and not next_url.startswith("//"):
-                        return redirect(next_url)
-                    return redirect(url_for("index"))
+                    if user.disabled is True:
+                        error = "This account is disabled. Please ask your administrator."
+                    else:
+                        session.permanent = True
+                        session["user_id"] = user.id
+                        user.last_login_at = datetime.now(timezone.utc)
+                        db.session.commit()
+                        if user.role == "admin":
+                            return redirect(url_for("admin"))
+                        # Honour a safe relative "next" parameter
+                        next_url = request.args.get("next", "")
+                        if next_url.startswith("/") and not next_url.startswith("//"):
+                            return redirect(next_url)
+                        return redirect(url_for("index"))
                 else:
                     _record_failure(rate_key)
                     error = "User not found or incorrect password"
@@ -2850,6 +2858,52 @@ def admin():
                     db.session.commit()
                     info = "Password reset for {}. Temporary password: {}".format(
                         target.login_id, tmp_pw)
+
+            elif action == "toggle_user":
+                uid = request.form.get("user_id", type=int)
+                target = db.session.get(User, uid)
+                if not target:
+                    error = "User not found."
+                elif target.id == user.id:
+                    error = "You cannot disable your own account."
+                elif target.role == "admin":
+                    error = "Admin accounts cannot be disabled here."
+                else:
+                    target.disabled = not target.disabled
+                    db.session.commit()
+                    status = "disabled" if target.disabled else "enabled"
+                    info = "{} is now {}.".format(target.login_id, status)
+
+            elif action == "delete_user":
+                uid = request.form.get("user_id", type=int)
+                target = db.session.get(User, uid)
+                if not target:
+                    error = "User not found."
+                elif target.id == user.id:
+                    error = "You cannot remove your own account."
+                elif target.role == "admin":
+                    error = "Admin accounts cannot be removed here."
+                else:
+                    try:
+                        IncidentAction.query.filter_by(user_id=target.id).update({"user_id": None})
+                        ChatMessage.query.filter_by(user_id=target.id).delete()
+                        db.session.delete(target)
+                        db.session.commit()
+                        info = "User removed."
+                    except Exception:
+                        db.session.rollback()
+                        error = "Could not remove this user. Disable the account instead."
+
+            elif action == "regenerate_device_key":
+                rid = request.form.get("region_id", type=int)
+                region = db.session.get(Region, rid)
+                if not region:
+                    error = "Region not found."
+                else:
+                    region.device_key = secrets.token_urlsafe(32)
+                    db.session.commit()
+                    info = ("New device key for {}: {}. The old key no longer works, "
+                            "so update the device.").format(region.name, region.device_key)
 
             elif action == "regenerate_join_code":
                 rid    = request.form.get("region_id", type=int)
@@ -4054,6 +4108,7 @@ with app.app_context():
         ("phone",     "VARCHAR(20)"),
         ("email", "VARCHAR(255)"),
         ("email_verified", "BOOLEAN"),
+        ("disabled", "BOOLEAN"),
     ]
     # Additional nullable columns for the regions table
     _REGION_NEW_COLS = [

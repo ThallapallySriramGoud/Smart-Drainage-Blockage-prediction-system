@@ -155,7 +155,8 @@
       font-weight: 600;
     }
     .badge-admin    { background: rgba(37,99,235,.12); color: #1e40af; }
-    .badge-operator { background: rgba(22,163,74,.10); color: #15803d; }
+    .badge-operator, .badge-active { background: rgba(22,163,74,.10); color: #15803d; }
+    .badge-disabled { background: rgba(185,28,28,.10); color: #991b1b; }
     @media (max-width: 600px) {
       .row { grid-template-columns: 1fr; }
     }
@@ -237,7 +238,16 @@
           <tr>
             <td>{{ r.name }}</td>
             <td>{{ r.code }}</td>
-            <td class="key-cell">{{ r.device_key }}</td>
+            <td class="key-cell">
+              {{ r.device_key }}
+              <form method="post" style="margin:4px 0 0"
+                    onsubmit="return confirm('Generate a new device key? The device will stop sending data until you update it.')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="regenerate_device_key">
+                <input type="hidden" name="region_id" value="{{ r.id }}">
+                <button type="submit" class="secondary" style="font-size:.75rem;padding:3px 8px">Regenerate key</button>
+              </form>
+            </td>
             <td class="key-cell">
               {{ r.join_code or '—' }}
               <form method="post" style="margin:4px 0 0">
@@ -326,9 +336,11 @@
           <tr>
             <th>Login ID</th>
             <th>Role</th>
+            <th>Status</th>
             <th>Region</th>
             <th>Must change PW</th>
             <th>Reset password</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -337,6 +349,13 @@
             <td>{{ u.login_id }}</td>
             <td>
               <span class="badge badge-{{ u.role }}">{{ u.role }}</span>
+            </td>
+            <td>
+              {% if u.disabled %}
+              <span class="badge badge-disabled">Disabled</span>
+              {% else %}
+              <span class="badge badge-active">Active</span>
+              {% endif %}
             </td>
             <td>{{ u.region.name if u.region else '—' }}</td>
             <td>{{ 'Yes' if u.must_change_password else 'No' }}</td>
@@ -347,6 +366,25 @@
                 <input type="hidden" name="user_id" value="{{ u.id }}">
                 <button type="submit" class="secondary">Reset</button>
               </form>
+            </td>
+            <td>
+              {% if u.role != 'admin' %}
+              <form method="post" style="margin:0">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="toggle_user">
+                <input type="hidden" name="user_id" value="{{ u.id }}">
+                <button type="submit" class="secondary">{{ 'Enable' if u.disabled else 'Disable' }}</button>
+              </form>
+              <form method="post" style="margin:4px 0 0"
+                    onsubmit="return confirm('Remove this user? This cannot be undone.')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="action" value="delete_user">
+                <input type="hidden" name="user_id" value="{{ u.id }}">
+                <button type="submit" class="secondary">Remove</button>
+              </form>
+              {% else %}
+              —
+              {% endif %}
             </td>
           </tr>
           {% endfor %}
