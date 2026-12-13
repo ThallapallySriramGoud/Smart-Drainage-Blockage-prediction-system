@@ -79,11 +79,11 @@
           {{ summary_row('Material confidence', ('%g%%'|format((incident.material_confidence * 100)|round(1))) if incident.material_confidence is not none else none) }}
           {{ summary_row('Workflow status', incident.status|replace('_', ' ')|capitalize if incident.status else none) }}
           {{ summary_row('Sensor state', incident.sensor_state|capitalize if incident.sensor_state else none) }}
-          {{ summary_row('Detected at (UTC)', incident.detected_at|utc_minute) }}
-          {{ summary_row('Cleared at (UTC)', incident.cleared_at|utc_minute) }}
-          {{ summary_row('Work started at (UTC)', incident.work_started_at|utc_minute) }}
+          {{ summary_row('Detected at (IST)', incident.detected_at|utc_minute) }}
+          {{ summary_row('Cleared at (IST)', incident.cleared_at|utc_minute) }}
+          {{ summary_row('Work started at (IST)', incident.work_started_at|utc_minute) }}
           {{ summary_row('Work started by', incident.work_started_by) }}
-          {{ summary_row('Completed at (UTC)', incident.completed_at|utc_minute) }}
+          {{ summary_row('Completed at (IST)', incident.completed_at|utc_minute) }}
           {% set minutes = ((incident.completed_at - incident.detected_at) / 60)|round(1)
                            if incident.completed_at is not none and incident.detected_at is not none else none %}
           {{ summary_row('Detection to completion (minutes)', minutes) }}
@@ -102,7 +102,7 @@
       <h2>Sensor snapshot</h2>
       <table class="snapshot">
         <thead>
-          <tr><th>Time (UTC)</th><th>Depth A (cm)</th><th>Depth B (cm)</th><th>Depth C (cm)</th><th>Flow (L/min)</th></tr>
+          <tr><th>Time (IST)</th><th>Depth A (cm)</th><th>Depth B (cm)</th><th>Depth C (cm)</th><th>Flow (L/min)</th></tr>
         </thead>
         <tbody>
           {% for row in snapshot %}
@@ -143,7 +143,7 @@
     <section>
       <h2>Action log</h2>
       <table class="log">
-        <thead><tr><th>Time (UTC)</th><th>Who</th><th>What happened</th><th>Note</th></tr></thead>
+        <thead><tr><th>Time (IST)</th><th>Who</th><th>What happened</th><th>Note</th></tr></thead>
         <tbody>
           {% for a in actions %}
           <tr>

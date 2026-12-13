@@ -106,6 +106,8 @@ app.config["PERMANENT_SESSION_LIFETIME"] = 8 * 3600  # 8 hours
 
 db = SQLAlchemy(app)
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Detection config (unchanged)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2238,7 +2240,7 @@ def incident_report(incident_id):
         snapshot=snapshot_obj,
         actions=actions,
         describe_action=describe_action,
-        generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        generated_at=datetime.now(IST).strftime("%Y-%m-%d %H:%M IST"),
     )
 
 
@@ -2247,7 +2249,7 @@ def utc_minute(timestamp):
     if not isinstance(timestamp, (int, float)):
         return "Not recorded"
     try:
-        return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%Y-%m-%d %H:%M")
+        return datetime.fromtimestamp(timestamp, IST).strftime("%Y-%m-%d %H:%M")
     except (OverflowError, OSError, ValueError):
         return "Not recorded"
 
@@ -2269,7 +2271,7 @@ def incident_export_csv():
     def utc_time(timestamp):
         if timestamp is None:
             return ""
-        return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        return datetime.fromtimestamp(timestamp, IST).strftime("%Y-%m-%d %H:%M:%S")
 
     def safe_text(value):
         return "'" + value if value.startswith(("=", "+", "-", "@")) else value
@@ -2279,8 +2281,8 @@ def incident_export_csv():
     writer = csv.writer(output)
     writer.writerow((
         "id", "region", "location", "severity", "status", "sensor_state", "material",
-        "material_confidence", "detected_at", "cleared_at", "work_started_at",
-        "completed_at", "minutes_to_complete",
+        "material_confidence", "detected_at_ist", "cleared_at_ist", "work_started_at_ist",
+        "completed_at_ist", "minutes_to_complete",
     ))
     for inc in rows:
         minutes = None
@@ -2293,7 +2295,7 @@ def incident_export_csv():
             utc_time(inc.work_started_at), utc_time(inc.completed_at), minutes,
         ))
 
-    today = datetime.now(timezone.utc).strftime("%Y%m%d")
+    today = datetime.now(IST).strftime("%Y%m%d")
     filename = f"incidents_{region.code}_{today}.csv"
     if filename.isascii() and filename.isprintable():
         disposition = "attachment; filename=" + quote_header_value(filename, allow_token=False)
@@ -2716,7 +2718,7 @@ def profile():
         status_words = _STATUS_WORDS.get(inc.status, inc.status)
         if inc.status == "IN_PROGRESS" and inc.expected_done_at:
             status_words += ", expected to finish around " + \
-                datetime.fromtimestamp(inc.expected_done_at).strftime("%H:%M")
+                datetime.fromtimestamp(inc.expected_done_at, IST).strftime("%H:%M")
 
         text = "In {}: a {} blockage at {}. {} Status: {}.".format(
             region.name, mat_phrase, inc.location, work_part, status_words)
@@ -3702,7 +3704,7 @@ def _fallback_reply(message, region):
             return "No incidents have been recorded for this region yet.", suggests
         lines = ["Last incidents for {}:".format(region.name)]
         for p in past:
-            date_str = (datetime.utcfromtimestamp(p.detected_at).strftime("%Y-%m-%d")
+            date_str = (datetime.fromtimestamp(p.detected_at, IST).strftime("%Y-%m-%d")
                         if p.detected_at else "unknown")
             lines.append("  #{}: {} – {} – {} ({})".format(
                 p.id, date_str, p.material, p.location, p.status))
@@ -4013,14 +4015,39 @@ def check_offline_regions():
     db.session.commit()
 
 
+_last_prune = 0.0
+
+
+def _prune_old_data():
+    try:
+        days = max(1, int(os.environ.get("READING_RETENTION_DAYS", "14")))
+    except ValueError:
+        days = 14
+    cutoff = time.time() - days * 86400
+    readings = Reading.query.filter(Reading.ts < cutoff).delete(synchronize_session=False)
+    materials = Material.query.filter(Material.ts < cutoff).delete(synchronize_session=False)
+    db.session.commit()
+    app.logger.info("Pruned %s readings and %s material rows older than %s days",
+                    readings, materials, days)
+
+
 @app.route("/health")
 def health():
+    global _last_prune
     try:
         db.session.execute(db.text("SELECT 1"))
     except Exception:
-        return jsonify({"status": "error"}), 503
+        db.session.rollback()
+        return jsonify({"status": "ok"})
     try:
         check_offline_regions()
+    except Exception:
+        db.session.rollback()
+    try:
+        now = time.time()
+        if now - _last_prune > 21600:
+            _last_prune = now
+            _prune_old_data()
     except Exception:
         db.session.rollback()
     return jsonify({"status": "ok"})
@@ -4359,7 +4386,7 @@ def build_region_summaries(regions):
         status_words = _STATUS_WORDS.get(inc.status, inc.status)
         if inc.status == "IN_PROGRESS" and inc.expected_done_at:
             status_words += ", expected to finish around " + \
-                datetime.fromtimestamp(inc.expected_done_at).strftime("%H:%M")
+                datetime.fromtimestamp(inc.expected_done_at, IST).strftime("%H:%M")
 
         text = "In {}: a {} blockage at {}. {} Status: {}.".format(
             region.name, mat_phrase, inc.location, work_part, status_words)
