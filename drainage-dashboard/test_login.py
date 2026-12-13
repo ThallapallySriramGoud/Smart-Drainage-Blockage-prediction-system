@@ -10,6 +10,7 @@ Uses a temporary SQLite database so the real local.db is never touched.
 import os
 import sys
 import tempfile
+import time
 
 # ── Configure environment BEFORE importing app ──────────────────────────────
 # Create a throwaway database file
@@ -25,7 +26,7 @@ os.environ["SECRET_KEY"] = "test-secret-key-for-testing"
 os.environ.pop("ADMIN_USERNAME", None)
 os.environ.pop("ADMIN_PASSWORD", None)
 
-from app import app, db, User, Region  # noqa: E402
+from app import app, db, User, Region, _bad_attempts  # noqa: E402
 
 app.config["TESTING"] = True
 app.config["SESSION_COOKIE_SECURE"] = False   # test client uses HTTP
@@ -38,7 +39,7 @@ def setup():
 
         # Create a region
         region = Region(name="Test Region", code="test-region",
-                        device_key="test-device-key-1234")
+                        device_key="test-device-key-1234", join_code="TESTCODE1")
         db.session.add(region)
         db.session.flush()
 
@@ -69,9 +70,9 @@ def setup():
         db.session.commit()
 
 
-def _get_csrf(client):
-    """GET /login and extract the csrf_token from the hidden field."""
-    rv = client.get("/login")
+def _get_csrf(client, path="/login"):
+    """GET the form and extract the csrf_token from its hidden field."""
+    rv = client.get(path)
     html = rv.data.decode()
     marker = 'name="csrf_token" value="'
     idx = html.index(marker) + len(marker)
@@ -87,6 +88,23 @@ def _login(client, login_id, password, csrf=None):
         "login_id": login_id,
         "password": password,
         "csrf_token": csrf,
+    }, follow_redirects=False)
+
+
+def _complete_signup(client, email, login_id, join_code):
+    """Submit the completion form after the verified-email step."""
+    with client.session_transaction() as session:
+        session["signup_email"] = email
+        session["signup_name"] = "New User"
+        session["signup_at"] = time.time()
+
+    csrf = _get_csrf(client, "/signup/complete")
+    return client.post("/signup/complete", data={
+        "csrf_token": csrf,
+        "login_id": login_id,
+        "password": "longenough1",
+        "confirm_password": "longenough1",
+        "join_code": join_code,
     }, follow_redirects=False)
 
 
@@ -150,12 +168,11 @@ def test_must_change_password_redirect():
 
 def test_rate_limiting():
     """5 bad attempts then a block, and a different operator is NOT blocked."""
-    from app import _bad_attempts
     _bad_attempts.clear()
 
     with app.test_client() as c:
         for i in range(5):
-            _login(c, "north-01", "wrong-{}".format(i), "operator")
+            _login(c, "north-01", "wrong-{}".format(i))
 
         # 6th attempt should be blocked
         rv = _login(c, "north-01", "correct-password")
@@ -224,6 +241,118 @@ def test_must_change_full_flow():
               rv5.status_code == 200)
 
 
+def test_login_page_has_no_role_selector():
+    with app.test_client() as c:
+        rv = c.get("/login")
+        check("login page -> 200", rv.status_code == 200)
+        check("login page -> no role selector", b'name="role"' not in rv.data)
+        check("login page -> Sign up", b"Sign up" in rv.data)
+
+
+def test_signup_page_loads():
+    _bad_attempts.clear()
+    with app.test_client() as c:
+        rv = c.get("/signup")
+        check("signup page -> 200", rv.status_code == 200)
+        check("signup page -> Create account", b"Create account" in rv.data)
+
+
+def test_signup_complete_needs_step_one():
+    _bad_attempts.clear()
+    with app.test_client() as c:
+        rv = c.get("/signup/complete")
+        check("signup without step one -> 302", rv.status_code == 302)
+        check("signup without step one -> /signup", rv.headers.get("Location") == "/signup")
+
+
+def test_firebase_rejects_bad_csrf():
+    _bad_attempts.clear()
+    with app.test_client() as c:
+        c.get("/signup")
+        rv = c.post("/auth/firebase", data={"csrf_token": "bad", "id_token": "x"})
+        result = rv.get_json(silent=True) or {}
+        check("Firebase bad CSRF -> 400", rv.status_code == 400)
+        check("Firebase bad CSRF -> ok false", result.get("ok") is False)
+        check("Firebase bad CSRF -> session error", "Session expired" in result.get("error", ""))
+
+
+def test_signup_complete_creates_operator():
+    _bad_attempts.clear()
+    with app.test_client() as c:
+        rv = _complete_signup(c, "newuser@gmail.com", "new-op", "testcode1")
+        check("signup with lowercase join code -> redirect", rv.status_code in (302, 303))
+
+    with app.app_context():
+        user = User.query.filter_by(login_id="new-op").first()
+        region = Region.query.filter_by(code="test-region").one()
+        check("signup -> new-op exists", user is not None)
+        if user is not None:
+            check("signup -> operator role", user.role == "operator")
+            check("signup -> email saved", user.email == "newuser@gmail.com")
+            check("signup -> email verified", user.email_verified is True)
+            check("signup -> test region assigned", user.region_id == region.id)
+
+
+def test_signup_wrong_join_code():
+    _bad_attempts.clear()
+    with app.test_client() as c:
+        rv = _complete_signup(c, "wrongcode@gmail.com", "wrong-code-op", "WRONGCODE")
+        check("wrong join code -> 200", rv.status_code == 200)
+        check("wrong join code -> error message", b"Invalid join code." in rv.data)
+
+    with app.app_context():
+        check("wrong join code -> no user", User.query.filter_by(login_id="wrong-code-op").first() is None)
+
+
+def test_signup_username_taken():
+    _bad_attempts.clear()
+    with app.test_client() as c:
+        rv = _complete_signup(c, "takenname@gmail.com", "north-01", "TESTCODE1")
+        check("existing username -> error message", b"That username is taken." in rv.data)
+
+
+def test_health_ok():
+    with app.test_client() as c:
+        rv = c.get("/health")
+        check("health -> 200", rv.status_code == 200)
+        check("health -> ok", rv.get_json(silent=True) == {"status": "ok"})
+
+
+def test_admin_pages_need_login():
+    with app.test_client() as c:
+        for path in ("/admin/stats", "/admin/map", "/admin/telegram"):
+            rv = c.get(path)
+            check("{} without login -> login redirect".format(path),
+                  rv.status_code == 302 and rv.headers.get("Location", "").startswith("/login"))
+
+
+def test_admin_pages_blocked_for_operator():
+    with app.test_client() as c:
+        rv = _login(c, "north-01", "correct-password")
+        check("admin access check -> operator logged in", rv.status_code in (302, 303))
+        for path in ("/admin/stats", "/admin/map", "/admin/telegram"):
+            rv = c.get(path)
+            check("{} as operator -> blocked".format(path), rv.status_code in (302, 403))
+
+
+def test_csv_export_needs_login():
+    with app.test_client() as c:
+        rv = c.get("/incidents/export.csv")
+        check("CSV without login -> login redirect",
+              rv.status_code == 302 and rv.headers.get("Location", "").startswith("/login"))
+
+
+def test_csv_export_for_operator():
+    with app.test_client() as c:
+        rv = _login(c, "north-01", "correct-password")
+        check("CSV access check -> operator logged in", rv.status_code in (302, 303))
+        rv = c.get("/incidents/export.csv")
+        check("operator CSV -> 200", rv.status_code == 200)
+        check("operator CSV -> content type", rv.content_type.startswith("text/csv"))
+        first_line = rv.get_data(as_text=True).partition("\n")[0]
+        check("operator CSV -> BOM and header", first_line.startswith("\ufeffid,region"))
+
+
 if __name__ == "__main__":
     setup()
     print()
@@ -245,6 +374,30 @@ if __name__ == "__main__":
     test_missing_csrf()
     print()
     test_must_change_full_flow()
+    print()
+    test_login_page_has_no_role_selector()
+    print()
+    test_signup_page_loads()
+    print()
+    test_signup_complete_needs_step_one()
+    print()
+    test_firebase_rejects_bad_csrf()
+    print()
+    test_signup_complete_creates_operator()
+    print()
+    test_signup_wrong_join_code()
+    print()
+    test_signup_username_taken()
+    print()
+    test_health_ok()
+    print()
+    test_admin_pages_need_login()
+    print()
+    test_admin_pages_blocked_for_operator()
+    print()
+    test_csv_export_needs_login()
+    print()
+    test_csv_export_for_operator()
     print()
 
     print("=" * 60)
