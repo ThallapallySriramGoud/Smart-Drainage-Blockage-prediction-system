@@ -61,6 +61,7 @@
        ===================================================================== */
     *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
     html { scroll-behavior: smooth; }
+    html { background: var(--bg); }
 
     body {
       font-family: var(--font-body);
@@ -95,9 +96,11 @@
        ===================================================================== */
     .hero {
       background: var(--hero-grad);
-      padding: 22px 0 84px;          /* bottom padding = tile overlap zone */
+      padding: 22px 0 28px;
       width: 100%;
     }
+    body:not([data-tab="home"]) .hero { display: none; }
+    body:not([data-tab="home"]) .content { padding-top: 20px; }
 
     .hero-inner {
       max-width: 1180px;
@@ -115,6 +118,7 @@
       flex-wrap: wrap;
     }
 
+    .site-header-right { margin-left: auto; }
     .site-header-left {
       display: flex;
       align-items: center;
@@ -1378,6 +1382,7 @@
 
     /* ── Phone layout: centred at bottom ── */
     @media (max-width: 768px) {
+      #acct-menu { max-width: calc(100vw - 28px); right: 0; left: auto; }
       #tabbar {
         bottom: calc(12px + env(safe-area-inset-bottom, 0px));
         left: 50%;
@@ -1704,7 +1709,7 @@
     }
   </style>
 </head>
-<body>
+<body data-tab="home">
 
   <!-- ===================================================================
        HERO BAND
@@ -1731,7 +1736,7 @@
             </div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:14px;flex-shrink:0;">
+        <div class="site-header-right" style="display:flex;align-items:center;gap:14px;flex-shrink:0;">
           <!-- connection-status id preserved exactly -->
           <span id="connection-status">Connecting...</span>
           <!-- Account button -->
@@ -4045,6 +4050,7 @@
 
     function showTab(name) {
       if (TABS.indexOf(name) === -1) name = "home";
+      document.body.setAttribute("data-tab", name);
 
       TABS.forEach(function (t) {
         var panel = document.getElementById("tab-" + t);
