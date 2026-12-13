@@ -2932,6 +2932,7 @@
     /* Active incident id tracked so the action form can POST to it */
     var _activeIncidentId   = null;
     var _activePendingStatus = null;
+    var _lastActionSig = "";
     var _incSubmitting       = false;   /* double-submit guard */
 
     /* ---- POST helper ----
@@ -2956,7 +2957,10 @@
           var data;
           try { data = JSON.parse(text); } catch(e) { data = {}; }
           if (!r.ok) {
-            return Promise.reject(data.error || "Could not save. Please try again.");
+            if (data && typeof data.error === "string" && data.error.trim()) {
+              return Promise.reject(data.error);
+            }
+            return Promise.reject("Server problem (HTTP " + r.status + "). Please try again.");
           }
           return data;
         });
@@ -3145,36 +3149,41 @@
       }
 
       /* Action buttons: only Reopen + Dismiss */
-      var actRow = document.getElementById("inc-actions-row");
-      actRow.textContent = "";
-      document.getElementById("inc-action-form").style.display = "none";
+      var sig = "resolved|" + incident.id + "|" + incident.status;
+      if (sig !== _lastActionSig) {
+        var actRow = document.getElementById("inc-actions-row");
+        actRow.textContent = "";
+        document.getElementById("inc-action-form").style.display = "none";
 
-      /* Reopen button */
-      var reopenBtn = document.createElement("button");
-      reopenBtn.className   = "inc-action-btn";
-      reopenBtn.textContent = "Reopen";
-      reopenBtn.addEventListener("click", function() {
-        _activePendingStatus = "IN_PROGRESS_reopen";
-        _openActionForm("IN_PROGRESS", incident.material);
-        document.getElementById("inc-action-form").scrollIntoView(
-            {behavior:"smooth", block:"nearest"});
-      });
-      actRow.appendChild(reopenBtn);
+        /* Reopen button */
+        var reopenBtn = document.createElement("button");
+        reopenBtn.className   = "inc-action-btn";
+        reopenBtn.textContent = "Reopen";
+        reopenBtn.addEventListener("click", function() {
+          _activePendingStatus = "IN_PROGRESS_reopen";
+          _openActionForm("IN_PROGRESS", incident.material);
+          document.getElementById("inc-action-form").scrollIntoView(
+              {behavior:"smooth", block:"nearest"});
+        });
+        actRow.appendChild(reopenBtn);
 
-      /* Dismiss button (client-side only, hides the card) */
-      var dismissBtn = document.createElement("button");
-      dismissBtn.className   = "inc-action-btn";
-      dismissBtn.textContent = "Dismiss";
-      dismissBtn.addEventListener("click", function() {
-        document.getElementById("incident-card").classList.remove("visible");
-      });
-      actRow.appendChild(dismissBtn);
+        /* Dismiss button (client-side only, hides the card) */
+        var dismissBtn = document.createElement("button");
+        dismissBtn.className   = "inc-action-btn";
+        dismissBtn.textContent = "Dismiss";
+        dismissBtn.addEventListener("click", function() {
+          document.getElementById("incident-card").classList.remove("visible");
+          _lastActionSig = "";
+        });
+        actRow.appendChild(dismissBtn);
 
-      /* Wire submit for the reopen form */
-      _wireSubmitHandler(incident.material);
+        /* Wire submit for the reopen form */
+        _wireSubmitHandler(incident.material);
 
-      /* Note box */
-      _wireNoteHandler();
+        /* Note box */
+        _wireNoteHandler();
+        _lastActionSig = sig;
+      }
 
       /* Timeline */
       _rebuildTimeline(actions);
@@ -3183,7 +3192,7 @@
       _rebuildLinks(incident);
     }
 
-    /* ---- Wire the submit button (called each time updateIncident runs) ---- */
+    /* ---- Wire the submit button when the incident actions change ---- */
     function _wireSubmitHandler(currentMaterial) {
       var submitBtn = document.getElementById("inc-form-submit");
       /* Replace the element to remove old listeners */
@@ -3235,7 +3244,8 @@
           }
           /* Full refresh so buttons and banners re-render from server */
           refresh();
-        }).catch(function(err) {
+          _lastActionSig = "";
+        }, function(err) {
           _incSubmitting     = false;
           newBtn.disabled    = false;
           newBtn.textContent = "Submit";
@@ -3346,6 +3356,7 @@
           return;
         }
         card.classList.remove("visible");
+        _lastActionSig = "";
         _activeIncidentId = null;
         return;
       }
@@ -3444,43 +3455,47 @@
       document.getElementById("inc-est-time").textContent = plan.est_time_min || "";
 
       /* Action buttons */
-      var actRow = document.getElementById("inc-actions-row");
-      actRow.textContent = "";
-      document.getElementById("inc-action-form").style.display = "none";
-
       var allowed = incident.allowed_next || [];
-      allowed.forEach(function(targetStatus) {
-        var cfgKey = targetStatus;
-        /* "Reopen" label when COMPLETED or COULD_NOT_CLEAR → IN_PROGRESS */
-        if (targetStatus === "IN_PROGRESS" &&
-            (incident.status === "COMPLETED" || incident.status === "COULD_NOT_CLEAR")) {
-          cfgKey = "IN_PROGRESS_reopen";
-        }
-        var cfg = INC_ACTIONS[cfgKey] || INC_ACTIONS[targetStatus];
-        if (!cfg) return;
-        var btn = document.createElement("button");
-        btn.className   = "inc-action-btn";
-        btn.textContent = cfg.label;
-        btn.setAttribute("data-target", targetStatus);
-        if (targetStatus === "COMPLETED") btn.classList.add("primary");
-        btn.addEventListener("click", function() {
-          _activePendingStatus = cfgKey;
-          _openActionForm(targetStatus, incident.material);
-          document.getElementById("inc-action-form").scrollIntoView(
-              {behavior:"smooth", block:"nearest"});
+      var sig = incident.id + "|" + incident.status + "|" + allowed.join(",");
+      if (sig !== _lastActionSig) {
+        var actRow = document.getElementById("inc-actions-row");
+        actRow.textContent = "";
+        document.getElementById("inc-action-form").style.display = "none";
+
+        allowed.forEach(function(targetStatus) {
+          var cfgKey = targetStatus;
+          /* "Reopen" label when COMPLETED or COULD_NOT_CLEAR → IN_PROGRESS */
+          if (targetStatus === "IN_PROGRESS" &&
+              (incident.status === "COMPLETED" || incident.status === "COULD_NOT_CLEAR")) {
+            cfgKey = "IN_PROGRESS_reopen";
+          }
+          var cfg = INC_ACTIONS[cfgKey] || INC_ACTIONS[targetStatus];
+          if (!cfg) return;
+          var btn = document.createElement("button");
+          btn.className   = "inc-action-btn";
+          btn.textContent = cfg.label;
+          btn.setAttribute("data-target", targetStatus);
+          if (targetStatus === "COMPLETED") btn.classList.add("primary");
+          btn.addEventListener("click", function() {
+            _activePendingStatus = cfgKey;
+            _openActionForm(targetStatus, incident.material);
+            document.getElementById("inc-action-form").scrollIntoView(
+                {behavior:"smooth", block:"nearest"});
+          });
+          actRow.appendChild(btn);
         });
-        actRow.appendChild(btn);
-      });
+
+        /* Wire fresh submit + note handlers (clone removes stale listeners) */
+        _wireSubmitHandler(incident.material);
+        _wireNoteHandler();
+        _lastActionSig = sig;
+      }
 
       /* Cancel button */
       document.getElementById("inc-form-cancel").onclick = function() {
         document.getElementById("inc-action-form").style.display = "none";
         _incSubmitting = false;
       };
-
-      /* Wire fresh submit + note handlers (clone removes stale listeners) */
-      _wireSubmitHandler(incident.material);
-      _wireNoteHandler();
 
       /* Timeline */
       _rebuildTimeline(incident.recent_actions || []);

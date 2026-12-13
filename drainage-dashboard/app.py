@@ -1810,6 +1810,7 @@ def api_incident_status(incident_id):
                      ", ".join(MATERIALS)),
         }), 400
 
+    now = time.time()
     old_status = inc.status
     inc.status = new_status
 
