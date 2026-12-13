@@ -1834,11 +1834,6 @@
           <line class="water-flow"        x1="622" y1="278" x2="678" y2="278" style="--flow-dur:1.2s"/>
           <line class="water-flow lane2"   x1="622" y1="290" x2="678" y2="290" style="--flow-dur:1.2s"/>
 
-          <!-- Segment labels -->
-          <text id="seg-label-ab" class="s-seg" x="225" y="258" text-anchor="middle"></text>
-          <text id="seg-label-bc" class="s-seg" x="455" y="258" text-anchor="middle"></text>
-          <text id="seg-label-ac" class="s-seg" x="650" y="258" text-anchor="middle"></text>
-
           <!-- Object detected indicator — violet #7c3aed per spec -->
           <circle id="obj-ring" cx="455" cy="248" r="13" fill="none" stroke="#7c3aed" stroke-width="2" opacity="0">
             <animate attributeName="r"       values="11;16;11"     dur="1.8s" repeatCount="indefinite"/>
@@ -1870,6 +1865,11 @@
           <text x="570" y="334" text-anchor="middle" class="s-label">Point C</text>
           <text x="570" y="350" text-anchor="middle" class="s-small">downstream</text>
           <text id="depth-c" x="570" y="368" text-anchor="middle" class="s-depth">-- cm</text>
+
+          <!-- Segment labels -->
+          <text id="seg-label-ab" class="s-seg" x="225" y="244" text-anchor="middle"></text>
+          <text id="seg-label-bc" class="s-seg" x="455" y="244" text-anchor="middle"></text>
+          <text id="seg-label-ac" class="s-seg" x="650" y="244" text-anchor="middle"></text>
         </svg>
       </div><!-- /#channel-section -->
       </section><!-- /#tab-home -->
@@ -2224,6 +2224,7 @@
         el.textContent = "Sensor offline";
         el.classList.add("offline");
       } else {
+        el.style.display = "";
         el.textContent = "Live \u00b7 " + Math.round(ageS) + "s ago";
         el.classList.add("live");
       }
@@ -2311,6 +2312,7 @@
     }
 
     function setGreyBanner(kind, titleText, reasonText) {
+      document.getElementById("connection-status").style.display = "none";
       var banner  = document.getElementById("status-banner");
       var title   = document.getElementById("status-title");
       var reasons = document.getElementById("status-reasons");
@@ -2384,15 +2386,25 @@
             seg.classList.add("danger");
             lbl.classList.add("danger");
           }
-          var causeLabel = "suspected blockage";
+          var causeLabel = "Cause not identified";
           if (blockageCause && blockageCause.material &&
               blockageCause.material !== "Not identified") {
-            var pct = blockageCause.confidence !== null
+            var pct = blockageCause.confidence != null
                 ? " (" + Math.round(blockageCause.confidence * 100) + "%)"
                 : "";
-            causeLabel = "suspected blockage: " + blockageCause.material + pct;
+            causeLabel = blockageCause.material + pct;
           }
-          lbl.textContent = causeLabel;
+          var svgNS = "http://www.w3.org/2000/svg";
+          var labelX = lbl.getAttribute("x");
+          var titleLine = document.createElementNS(svgNS, "tspan");
+          titleLine.setAttribute("x", labelX);
+          titleLine.textContent = "Suspected blockage";
+          lbl.appendChild(titleLine);
+          var causeLine = document.createElementNS(svgNS, "tspan");
+          causeLine.setAttribute("x", labelX);
+          causeLine.setAttribute("dy", "12");
+          causeLine.textContent = causeLabel;
+          lbl.appendChild(causeLine);
         }
       }
 
@@ -3117,9 +3129,12 @@
           break;
         }
       }
+      var previousWho = document.getElementById("inc-last-who");
+      if (previousWho) previousWho.remove();
       if (lastNote) {
         summaryEl.textContent = lastNote;
         var whoEl = document.createElement("div");
+        whoEl.id = "inc-last-who";
         whoEl.style.cssText = "font-size:.78rem;color:var(--text-muted);margin-top:4px";
         var tsStr = lastTs
             ? " \u00b7 " + new Date(lastTs * 1000).toLocaleString([], {
@@ -3386,6 +3401,8 @@
       metaEl.appendChild(document.createTextNode(confStr + detAt));
 
       /* Summary */
+      var previousWho = document.getElementById("inc-last-who");
+      if (previousWho) previousWho.remove();
       document.getElementById("inc-summary").textContent = plan.summary || "";
 
       /* Steps */
@@ -3594,10 +3611,20 @@
           })();
 
           if (latest.age_s > config.OFFLINE_AFTER_S) {
-            var ageText = latest.age_s < 60
-              ? Math.round(latest.age_s) + " seconds"
-              : Math.floor(latest.age_s / 60) + " min";
-            var lastTime = new Date(latest.latest.ts * 1000).toLocaleTimeString([], {hour12:false});
+            var minutes = Math.floor(latest.age_s / 60);
+            var hours = Math.floor(minutes / 60);
+            var ageText;
+            if (minutes < 60) {
+              ageText = minutes + " min";
+            } else if (hours < 24) {
+              ageText = hours + " h " + (minutes % 60) + " min";
+            } else {
+              ageText = Math.floor(hours / 24) + " days " + (hours % 24) + " h";
+            }
+            var lastReading = new Date(latest.latest.ts * 1000);
+            var lastTime = latest.age_s > 12 * 3600
+              ? lastReading.toLocaleString([], {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", hour12:false})
+              : lastReading.toLocaleTimeString([], {hour12:false});
             setGreyBanner("offline", "Device offline", "No data for " + ageText + ". Last reading at " + lastTime + ".");
             setCauseCard("Device offline", "The last known status may be out of date.");
             var homeBadge = document.getElementById("badge-home");
